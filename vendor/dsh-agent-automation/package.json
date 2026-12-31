@@ -1,0 +1,53 @@
+{
+  "name": "dsh-agent-automation",
+  "version": "0.4.0",
+  "description": "Event-driven conditions for DeepSeek Harness: zero-LLM rule watchers and optional LLM-gated delivery through the native Schedule service.",
+  "license": "MIT",
+  "author": "yiQi-AcembreStellure",
+  "homepage": "https://github.com/yiQi-AcembreStellure/dsh-agent-automation#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yiQi-AcembreStellure/dsh-agent-automation.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yiQi-AcembreStellure/dsh-agent-automation/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "automation",
+    "event-driven",
+    "schedule",
+    "conditions",
+    "agent"
+  ],
+  "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./engine": "./engine.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "engine.js",
+    "llm-judge.js",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
