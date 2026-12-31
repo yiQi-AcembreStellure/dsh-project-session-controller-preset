@@ -1,0 +1,13 @@
+# Dependencies and local development
+node_modules/
+*.log
+.env
+.env.*
+
+# Local packaging output (release assets are attached to GitHub Releases)
+*.tgz
+*.tar.gz
+packages/
+tmp/
+.DS_Store
+Thumbs.db

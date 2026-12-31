@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Project Session Autopilot",
+    "description": "Preset-scoped runtime for Project Session Controller. Provides project-scoped session discovery, dispatch and creation tools, and best-effort child-turn reporting. Reports forward the child's last non-empty assistant text to the Controller and may start another model turn; tracking is in memory and delivery is not guaranteed."
+  }
+}

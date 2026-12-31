@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Project Session Autopilot",
+    "description": "Project Session Controller 的预设作用域运行时。提供项目内会话盘点、派发、新建工具，以及尽力而为的子会话轮次结束汇报。报告会把子会话最后一条非空 assistant 文本发给 Controller，可能启动新一轮模型推理；跟踪状态仅在内存中，不保证送达。"
+  }
+}
