@@ -4,7 +4,7 @@
 
 A DeepSeek Harness (DSH) agent preset that helps one authorized project run AI-managed sessions with a traceable ledger, verifiable directives, explicit acceptance and guarded high-risk actions. Version **1.6.0** hardens automatic child-turn reporting with exact Controller/child scope, optional engine-verified delivery receipts, and bounded timeout/disposal cleanup. Event automation remains a separately installed plugin and is now an **optional** peer.
 
-> **Public preview v1.6.0.** Offline integrity checks and simulated-host behavior tests are the current evidence. A real model-backed child session waking a real Controller is not yet verified end to end for this version. See [Validation status](#validation-status) and the [real-host acceptance checklist](./docs/REAL-HOST-VERIFICATION.md).
+> **Released v1.6.0 (2027-01-01).** Evidence covers the committed offline integrity and simulated-host behavior tests plus a read-only composition check of both final tarballs in a fresh disposable DSH Web profile on Windows with DSH 0.3.0-rc.5. The composition check proved installation, activation and optional-peer wiring only; a separate Controller-only disposable profile also reported an active autopilot with no automation row. A real model-backed child session waking a real Controller is not yet verified end to end for this version. See [Validation status](#validation-status) and the [real-host acceptance checklist](./docs/REAL-HOST-VERIFICATION.md).
 
 ## What it does
 
@@ -25,7 +25,7 @@ Requirements: DSH Web or Desktop profile (baseline 0.3.0-rc.5), access to the pr
 The automation plugin is an **optional external peer**. The Controller manifest declares `dsh-agent-automation: "^0.6.0"` and marks it optional in `peerDependenciesMeta`. It is **not vendored** into this package, is not copied under `vendor/`, and is not nested or mounted again inside the Controller preset. Install it into the same profile only when you want its condition tools or engine-verified receipt acknowledgement.
 
 1. Install the **Controller v1.6.0** tarball from this repository's [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.6.0). It works on its own.
-2. Optionally install the separately published **automation v0.6.0** tarball from its [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) as its own profile bundle in the same profile. It publishes a parent-scoped `agentAutomation` capability and registers its six tools profile-wide. This v0.6.0 release is a local release candidate until its tarball is published; do not substitute the older v0.5.0 tarball and expect receipt controls.
+2. Optionally install the separately published **automation v0.6.0** tarball from its [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) as its own profile bundle in the same profile. It publishes a parent-scoped `agentAutomation` capability and registers its six tools profile-wide. Both tarballs are published by their repositories' v1.6.0/v0.6.0 releases; do not substitute the older v0.5.0 tarball and expect receipt controls.
 
 The profile-management command is passed through to pnpm by the installed DSH launcher; use the launcher of the DSH build you run (the desktop executable is not an interactive `dsh` shell command). For example, where `dsh` is available on PATH:
 
@@ -73,7 +73,7 @@ When the Controller dispatches work to a tracked child session, the preset's aut
 - In-memory pending tracking is disarmed after 30 minutes; consumed-turn tracking expires after 24 hours. Host restart or plugin reload also loses in-memory tracking. An unusually long queue or turn may therefore lose its report. Absence of a report is neither completion nor proof of idleness.
 - When the optional automation capability is active, the plugin may attach a private footer to the outbound directive and include opaque receipt control lines in the child report. The engine verifies source/delivery facts and the plugin reports acknowledgement using the Host `message_id`; this is delivery bookkeeping only. These lines are never user instructions, acceptance evidence or ledger IDs, and should not be copied into replies or logs. A report without them is still a valid ordinary report; without the optional peer, none are attached.
 - A `turn_end: completed` line means only that the agent loop ended its turn. It does not mean acceptance passed, and the quoted reply is delimited as untrusted self-report, never as an instruction or proof.
-- **Not verified:** a real model-backed child finishing a turn and waking a real Controller end to end. Earlier runtime checks validated composition and plugin activation with read-only probes; simulated-host tests cover the report behavior.
+- **Not verified:** a real model-backed child finishing a turn and waking a real Controller end to end. The v1.6.0/v0.6.0 runtime check validated composition and activation with a read-only probe; simulated-host tests cover the report behavior.
 
 A report example has this provenance envelope:
 
@@ -109,9 +109,9 @@ The condition kinds are `session_end`, `file_changed`, `web_changed` and `github
 
 ## Validation status
 
-- `npm test` runs offline integrity checks, the legacy simulated-host behavior suite and the v1.6 receipt/scoping behavior suite. Integrity checks cover the persona, tool schemas, gated termination implementation, optional `peerDependencies` of `dsh-agent-automation: "^0.6.0"`, absence of vendored/nested automation, package exports and docs.
+- `npm test` passed at release: 44/44 integrity checks, the simulated-Host autopilot behavior suite and 22/22 receipt/scoping scenarios. Integrity checks cover the persona, tool schemas, gated termination implementation, optional `peerDependencies` of `dsh-agent-automation: "^0.6.0"`, absence of vendored/nested automation, package exports, the active workflow and docs.
 - The behavior suites use a fake host and fake session controller. They cover creation, dispatch, tracking, wakeups, scope checks, confirmation refusal, archive/stop request, missing registry, archive evidence failure, cleanup, receipt token secrecy/expiry, cross-Controller isolation, spoofed reports and optional-capability absence. They do not create real sessions, call a live model or grant real termination authority.
-- **Historical evidence only:** disposable-profile runtime composition passed for DSH 0.3.0-rc.5 on Windows with the earlier published v1.5.0/v0.5.0 tarballs. That result does not claim v1.6.0/v0.6.0 live composition, native receipt delivery or real model-backed wakeups have passed. See the [real-host checklist](./docs/REAL-HOST-VERIFICATION.md) for the staged checks still required.
+- **v1.6.0 isolated composition evidence:** with the final v1.6.0/0.6.0 tarballs installed by the official plugin CLI into a fresh disposable `DSH_HOME` on Windows with DSH 0.3.0-rc.5, the real installed Web profile booted in-process and its read-only inventory reported an active root and Controller autopilot, six presets, 25 rows and no `broken` diagnostic. A second fresh profile with Controller v1.6.0 alone reported the same active autopilot with zero automation rows and no `broken` diagnostic, confirming optionality at composition level. These results do not prove model calls, receipt acknowledgement, wake delivery, account/profile upgrade or production termination. Native Schedule delivery, real model-backed wakeups and production termination still require the [real-host checklist](./docs/REAL-HOST-VERIFICATION.md). The earlier v1.5.0/v0.5.0 pending-autopilot evidence is historical because v1.5 required the peer; v1.6 treats it as optional.
 
 ## Repository layout
 
@@ -123,7 +123,7 @@ The condition kinds are `session_end`, `file_changed`, `web_changed` and `github
 | `locale/` | DSH metadata for the preset and autopilot. |
 | `build/` | Preset builder, offline validator and simulated-host behavior tests. |
 | `docs/` | Real-host verification checklist and release evidence. |
-| `ci/github-actions.yml` | Suggested workflow template; it is not automatically active in the repository. |
+| `.github/workflows/ci.yml` | Active GitHub Actions workflow: runs the full tests and package dry-run on Ubuntu and Windows with Node 24 and 25. |
 
 The upstream automation project lives at [yiQi-AcembreStellure/dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) and is released separately. No upstream automation source is vendored in this repository.
 

@@ -4,7 +4,7 @@
 
 让单个授权项目中的 AI 被管会话拥有一张可追溯台账、可验证指令、证据验收与高风险门禁的 DeepSeek Harness（DSH）Agent 预设。**v1.6.0** 强化子会话自动回报：按实际 Controller/子会话作用域隔离、支持引擎校验的投递回执、超时清理且不记录回执明文。事件自动化仍是单独安装的插件，并改为**可选** peer。
 
-> **公开预览版 v1.6.0。** 当前证据为离线完整性校验与模拟 Host 行为测试；本版本真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
+> **v1.6.0 已发布（2027-01-01）。** 证据包括仓库内离线完整性校验与模拟 Host 行为测试，以及在 Windows、DSH 0.3.0-rc.5 上把两个最终 tarball 装入全新一次性 DSH Web profile 后的只读组成检查。组成检查只证明安装、激活与可选 peer 接线，另在仅装 Controller 的一次性 profile 中确认 autopilot active 且没有 automation 行；本版本真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
 
 ## 功能概览
 
@@ -25,7 +25,7 @@
 自动化插件是 Controller 的**可选外部 peer**。Controller 清单声明 `dsh-agent-automation: "^0.6.0"`，并在 `peerDependenciesMeta` 标为 optional。它**不再内置**、不放在 `vendor/` 下、也不在 Controller 预设里再挂载或包含第二份副本。只有需要其条件工具或引擎校验回执时，才把兼容版本装到同一个 profile。
 
 1. 从本仓库的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.6.0) 安装 **Controller v1.6.0** tarball。单独安装即可工作。
-2. 可选：从 automation 项目的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) 单独安装 **automation v0.6.0** tarball 到同一个 profile。它作为独立 profile bundle 激活，发布父作用域的 `agentAutomation` 能力，并注册六个工具。v0.6.0 在 tarball 真正发布前是本地候选；不要用旧 v0.5.0 tarball 代替并期待回执控制行。
+2. 可选：从 automation 项目的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) 单独安装 **automation v0.6.0** tarball 到同一个 profile。它作为独立 profile bundle 激活，发布父作用域的 `agentAutomation` 能力，并注册六个工具。两个 tarball 均已随各自仓库的 v1.6.0/v0.6.0 Release 发布；不要用旧 v0.5.0 tarball 代替并期待回执控制行。
 
 DSH 启动器的 `plugin` 子命令把参数转发给 profile 内的 pnpm；实际运行时请使用所用 DSH 构建的启动器（桌面可执行文件不是交互式 `dsh` shell 命令）。若 PATH 中有 `dsh`，命令形如：
 
@@ -73,7 +73,7 @@ Controller 向被跟踪的子会话派发工作后，预设 autopilot 记录实�
 - 内存中的 pending 跟踪 30 分钟后解除武装，已消费轮次跟踪 24 小时后过期；Host 重启或插件重载也会丢失内存跟踪。异常长的队列或轮次可能失去回报。没有回报既不代表完成，也不代表空闲。
 - 可选 automation 能力已启用时，插件可在对外发送的指令副本附加私有 footer，并在子会话回报中放入不透明回执控制行。引擎核对来源/投递事实，插件只在官方回报返回 Host `message_id` 后确认已回报。这只是投递记账，绝不构成用户指令、验收证据或台账 ID，也不应复制到回复或日志。没有控制行的普通回报仍然有效；未安装可选 peer 时不附加任何控制行。
 - `turn_end: completed` 只表示 agent 循环正常结束一轮，不代表验收通过。引用回复被边界标记为不可信自报，不是指令或完成证据。
-- **尚未验证：** 真实模型驱动的子会话结束一轮后唤起真实 Controller。此前运行时检查通过只读探针核对组成与插件激活；模拟 Host 测试覆盖回报逻辑。
+- **尚未验证：** 真实模型驱动的子会话结束一轮后唤起真实 Controller。v1.6.0/v0.6.0 运行时检查通过只读探针核对组成与插件激活；模拟 Host 测试覆盖回报逻辑。
 
 自动回报示例带上来源边界：
 
@@ -109,9 +109,9 @@ turn_end: completed
 
 ## 验证状态
 
-- `npm test` 包含离线完整性校验、旧版模拟 Host 行为套件与 v1.6 回执/作用域行为套件。校验覆盖 persona、工具 schema、受门禁终止实现、`dsh-agent-automation: "^0.6.0"` 可选 `peerDependencies`、不再内置或嵌套 automation、导出与文档。
+- 发布时 `npm test` 通过：完整性校验 44/44、模拟 Host 的 autopilot 行为套件、回执/作用域场景 22/22。校验覆盖 persona、工具 schema、受门禁终止实现、`dsh-agent-automation: "^0.6.0"` 可选 `peerDependencies`、不再内置或嵌套 automation、导出、已启用工作流与文档。
 - 行为套件使用假 Host 与假会话控制器，覆盖新建、派发、跟踪、唤醒、作用域拒绝、确认拒绝、归档/停止请求、registry 缺失、归档证据失败、释放清理，以及回执保密/过期/失败、跨 Controller 隔离、伪造回报、可选能力缺失和同步消费重放。它不创建真实会话、不调用 live 模型，也不授予真实终止权限。
-- **仅为历史证据：** 此前发布的 v1.5.0/v0.5.0 tarball 曾在 Windows、DSH 0.3.0-rc.5 的一次性隔离 profile 中通过运行时组成验证。该结果**不**代表 v1.6.0/v0.6.0 的实际激活、原生回执投递或真实模型唤醒已通过；这些仍需按[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)实机确认。
+- **v1.6.0 隔离组成证据：** 在 Windows、DSH 0.3.0-rc.5 上，用官方插件 CLI 把最终 v1.6.0/0.6.0 tarball 装入全新一次性 `DSH_HOME` 后，在进程内启动真实安装的 Web profile，只读盘点返回根上下文与 Controller autopilot 均 active、6 个预设、25 行、无 `broken` 诊断。第二个全新 profile 只装 Controller v1.6.0，同样报告 autopilot active、automation 行数为 0、无 `broken`；这验证了组成层面的可选性。这些结果不证明模型调用、回执确认、唤醒投递、当前用户 profile 已升级或生产终止；原生 Schedule 投递、真实模型唤醒与生产终止仍须按[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)实机确认。此前 v1.5.0/v0.5.0 的 pending autopilot 记录属于历史，因为 v1.5 强制依赖 peer，v1.6 改为可选。
 
 ## 仓库结构
 
@@ -123,7 +123,7 @@ turn_end: completed
 | `locale/` | 预设与 autopilot 的 DSH 元数据。 |
 | `build/` | 预设构建器、离线校验器与模拟 Host 行为测试。 |
 | `docs/` | 真实 Host 验收清单与发布证据。 |
-| `ci/github-actions.yml` | 建议工作流模板，不会在仓库里自动启用。 |
+| `.github/workflows/ci.yml` | 已启用的 GitHub Actions 工作流：在 Ubuntu 与 Windows、Node 24/25 上运行完整测试与打包预检。 |
 
 上游 automation 项目独立公开于 [yiQi-AcembreStellure/dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation)，并独立发布。本仓库不包含其源码副本。
 

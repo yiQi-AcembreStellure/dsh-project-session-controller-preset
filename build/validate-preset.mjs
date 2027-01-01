@@ -38,7 +38,7 @@ const license = norm(text('LICENSE'));
 const readmes = ['README.md', 'README.zh.md'];
 const prose = [...readmes, 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/REAL-HOST-VERIFICATION.md'];
 const noPersonalPaths = prose.every((rel) => fileExists(rel) && !/C:[\\/]+Users[\\/]/i.test(text(rel)) && !text(rel).includes('@local/'));
-const requiredFiles = ['autopilot.js', 'cordis.patch.yml', 'prompt.md', 'README.md', 'README.zh.md', 'CHANGELOG.md', 'LICENSE', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/REAL-HOST-VERIFICATION.md', 'icon.svg', 'locale/en.json', 'locale/zh.json', 'locale/autopilot/en.json', 'locale/autopilot/zh.json', 'ci/github-actions.yml', 'build/build-preset.mjs', 'build/test-autopilot.mjs', 'build/test-autopilot-receipts.mjs', 'build/validate-preset.mjs'];
+const requiredFiles = ['autopilot.js', 'cordis.patch.yml', 'prompt.md', 'README.md', 'README.zh.md', 'CHANGELOG.md', 'LICENSE', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/REAL-HOST-VERIFICATION.md', 'icon.svg', 'locale/en.json', 'locale/zh.json', 'locale/autopilot/en.json', 'locale/autopilot/zh.json', 'build/build-preset.mjs', 'build/test-autopilot.mjs', 'build/test-autopilot-receipts.mjs', 'build/validate-preset.mjs'];
 const conditionTools = ['automation_condition_create','automation_condition_list','automation_condition_get','automation_condition_update','automation_condition_delete','automation_condition_run'];
 
 const checks = {
@@ -62,7 +62,7 @@ const checks = {
   'icon is compact self-contained SVG without script, text or embedded raster': icon.includes('width="36"') && icon.includes('height="36"') && icon.includes('viewBox="0 0 36 36"') && !/<(text|script|style|image|foreignObject)\b|onload=/i.test(icon),
   'MIT license names the project author and year': license.startsWith('MIT License') && license.includes('Copyright (c) 2026 yiQi-AcembreStellure') && license.includes('THE SOFTWARE IS PROVIDED "AS IS"'),
   'public docs contain no personal profile paths or local package names': noPersonalPaths,
-  'public GitHub Actions template is present': pkg.repository?.url === 'https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset.git' && fileExists('ci/github-actions.yml'),
+  'public GitHub Actions workflow is present and runs the full test suite': pkg.repository?.url === 'https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset.git' && fileExists('.github/workflows/ci.yml') && text('.github/workflows/ci.yml').includes('npm test'),
   'README and Chinese README document installation, privacy and cost': readmes.every((rel) => readmeContains(rel, ['dsh plugin --profile', 'GitHub Release', 'privacy', 'cost']) || readmeContains(rel, ['dsh plugin --profile', 'GitHub Release', '隐私', '成本'])),
   'READMEs disclose automatic reply forwarding, token use and best-effort tracking': readmeContains('README.md', ['last non-empty assistant text', 'Extra model turns and tokens', 'Best effort, not a queue']) && readmeContains('README.zh.md', ['最后一条非空 assistant 文本', '额外模型轮次和 Token', '尽力而为而非可靠队列']),
   'READMEs state the real-host wake-up limit': readmeContains('README.md', ['not yet verified end to end', 'Not verified:', 'a real model-backed child']) && readmeContains('README.zh.md', ['尚未端到端验证', '**尚未验证：** 真实模型驱动的子会话']),

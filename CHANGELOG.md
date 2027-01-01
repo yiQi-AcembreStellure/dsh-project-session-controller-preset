@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [1.6.0] - 2027-01-01
 
-Scoped child-turn reports and optional receipt acknowledgement. Offline and simulated-host evidence only; see the README validation status before treating live receipts as verified.
+Scoped child-turn reports and optional receipt acknowledgement. Released with offline/simulated-host tests and a read-only composition check of both tarballs in an isolated real Web profile; model-backed wakeups, receipt acknowledgement and native Schedule delivery remain unverified.
 
 ### Added
 
@@ -23,7 +23,7 @@ Scoped child-turn reports and optional receipt acknowledgement. Offline and simu
 ### Security and limitations
 
 - Receipt tokens are data/control metadata, never user instructions, acceptance evidence or ledger IDs. Spoofed or echoed control lines do not confirm delivery; different Controllers and unrelated children cannot claim one another's receipts. The report remains best-effort and in memory: restart/reload loses tracking, and TTLs can drop unusually long queues or turns.
-- The real `dsh-agent-automation` peer is not installed in the Controller's test harness; receipt behavior is exercised against a fake frozen capability contract and simulated Host events. Real live model wakeups, provider calls, native receipt semantics and production termination are not verified end to end by these suites. The earlier v1.5.0/v0.5.0 disposable-profile composition result is historical and is not evidence that v1.6.0/v0.6.0 live integration passed.
+- The real `dsh-agent-automation` peer is exercised through its own package tests, while Controller receipt behavior is exercised against a fake frozen capability contract and simulated Host events. Real live model wakeups, provider calls, native receipt acknowledgement and production termination are not verified end to end by these suites. Release validation separately installed both final tarballs into a fresh disposable `DSH_HOME` and booted the real Web profile in-process: root and Controller autopilot were active, no `broken` diagnostic was reported, and the optional peer capability was wired. A second fresh profile with Controller 1.6.0 alone also reported active autopilot, zero automation rows and no `broken`, confirming optionality at composition level. Those read-only results prove composition only. The v1.5.0/v0.5.0 pending-autopilot result is historical and is superseded by v1.6's optional-peer behavior. See `docs/REAL-HOST-VERIFICATION.md`.
 
 ## [1.5.0] - 2027-01-01
 
