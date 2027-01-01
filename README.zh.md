@@ -2,9 +2,9 @@
 
 [English](./README.md) · [MIT 许可证](./LICENSE) · [变更记录](./CHANGELOG.md)
 
-让单个授权项目中的 AI 被管会话拥有一张可追溯台账、可验证指令、证据验收与高风险门禁的 DeepSeek Harness（DSH）Agent 预设。**v1.6.0** 强化子会话自动回报：按实际 Controller/子会话作用域隔离、支持引擎校验的投递回执、超时清理且不记录回执明文。事件自动化仍是单独安装的插件，并改为**可选** peer。
+让单个授权项目中的 AI 被管会话拥有一张可追溯台账、可验证指令、证据验收与高风险门禁的 DeepSeek Harness（DSH）Agent 预设。**v1.7.0** 保持 v1.6.0 的运行时行为，并把 Controller 人设从 51,426 字符压缩到 37,096 字符（减少 27.9%），未删除治理、回报、自动化或高风险防护规则。事件自动化仍是单独安装的**可选** peer。
 
-> **v1.6.0 已发布（2027-01-01）。** 证据包括仓库内离线完整性校验与模拟 Host 行为测试，以及在 Windows、DSH 0.3.0-rc.5 上把两个最终 tarball 装入全新一次性 DSH Web profile 后的只读组成检查。组成检查只证明安装、激活与可选 peer 接线，另在仅装 Controller 的一次性 profile 中确认 autopilot active 且没有 automation 行；本版本真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
+> **v1.7.0 已发布（2027-01-02）。** 本版本只压缩人设：运行时代码与 v1.6.0 相同，离线完整性与行为测试通过；未对 v1.7.0 tarball 重新执行真实 Host 组成检查。v1.6.0 的证据包括离线完整性/模拟 Host 测试，以及在 Windows、DSH 0.3.0-rc.5 上把 v1.6.0/v0.6.0 两个 tarball 装入全新一次性 DSH Web profile 后的只读组成检查；该检查只证明安装、激活与可选 peer 接线。真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
 
 ## 功能概览
 
@@ -18,19 +18,19 @@
 | 可选投递回执确认 | 兼容且已启用的 [`dsh-agent-automation`](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) peer 暴露回执能力时，插件可在子会话回报中加入不透明、一次性的投递控制行，并在官方投递给出 `message_id` 后向引擎确认已回报。未安装 peer 时普通尽力而自动回报继续工作。 |
 | 可选的独立自动化 | 单独安装的 automation v0.6.x peer 提供六个 `automation_condition_*` 事件条件工具，接入原生 Schedule。Controller 及四个会话工具不依赖它。 |
 
-## 安装（v1.6.0）
+## 安装（v1.7.0）
 
 要求 DSH Web 或 Desktop profile（基线 DSH 0.3.0-rc.5）、能访问该 profile 的插件 CLI，以及会话工具使用的官方 `sessionController`、`workspaceRegistry`、`sessionQuery` 与 `session-control` 服务。Controller 本身不依赖事件自动化。为条件或回执另外安装可选 automation 时，它可能使用本机观察器、网络与已配置模型，须遵循其自身限制。
 
 自动化插件是 Controller 的**可选外部 peer**。Controller 清单声明 `dsh-agent-automation: "^0.6.0"`，并在 `peerDependenciesMeta` 标为 optional。它**不再内置**、不放在 `vendor/` 下、也不在 Controller 预设里再挂载或包含第二份副本。只有需要其条件工具或引擎校验回执时，才把兼容版本装到同一个 profile。
 
-1. 从本仓库的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.6.0) 安装 **Controller v1.6.0** tarball。单独安装即可工作。
-2. 可选：从 automation 项目的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) 单独安装 **automation v0.6.0** tarball 到同一个 profile。它作为独立 profile bundle 激活，发布父作用域的 `agentAutomation` 能力，并注册六个工具。两个 tarball 均已随各自仓库的 v1.6.0/v0.6.0 Release 发布；不要用旧 v0.5.0 tarball 代替并期待回执控制行。
+1. 从本仓库的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.7.0) 安装 **Controller v1.7.0** tarball。单独安装即可工作。
+2. 可选：从 automation 项目的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) 单独安装 **automation v0.6.0** tarball 到同一个 profile。它作为独立 profile bundle 激活，发布父作用域的 `agentAutomation` 能力，并注册六个工具。Controller 与 automation tarball 分别随 v1.7.0 与 v0.6.0 Release 发布；不要用旧 v0.5.0 automation tarball 代替并期待回执控制行。
 
 DSH 启动器的 `plugin` 子命令把参数转发给 profile 内的 pnpm；实际运行时请使用所用 DSH 构建的启动器（桌面可执行文件不是交互式 `dsh` shell 命令）。若 PATH 中有 `dsh`，命令形如：
 
 ```sh
-dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.6.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.7.0.tgz
 # 可选配套，在 Controller 之后安装：
 dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.6.0.tgz
 ```
@@ -38,7 +38,7 @@ dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.6.0.tgz
 DSH 启动器把 `plugin` 参数转给 profile 内 pnpm。发布 tarball 与源码目录都属于本地安装；依赖记录和 bundle 激活由官方 DSH 插件管理器维护，不要手改 profile 配置文件。
 
 - 不安装可选 peer 时，Controller 仍能加载，四个会话工具与普通子会话自动回报继续工作。它通过可选查找解析 `agentAutomation`，不把它声明为必需 inject；此时没有引擎回执控制行，六个条件工具也不可用。用户请求自动触发时必须如实报告能力不可用，不得模拟自动化。
-- 需要完整 v1.6 集成时，从 Controller v1.5/automation v0.5 一并升级到 Controller v1.6.0 与 automation v0.6.0。只保留一份 profile 级 automation bundle。替换由 DSH 插件管理器完成，不要手改 profile 包清单。
+- v1.7.0 保持 v1.6.0 的可选 peer 行为。从 Controller v1.5 与 automation v0.5 升级时，请一并安装 Controller v1.7.0 与 automation v0.6.0。只保留一份 profile 级 automation bundle。替换由 DSH 插件管理器完成，不要手改 profile 包清单。
 - 独立项目 [dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) 采用 MIT 许可。其 README 说明六个工具、四类事件、确定性规则与可选 judge。
 
 ## 会话工具
@@ -109,7 +109,8 @@ turn_end: completed
 
 ## 验证状态
 
-- 发布时 `npm test` 通过：完整性校验 44/44、模拟 Host 的 autopilot 行为套件、回执/作用域场景 22/22。校验覆盖 persona、工具 schema、受门禁终止实现、`dsh-agent-automation: "^0.6.0"` 可选 `peerDependencies`、不再内置或嵌套 automation、导出、已启用工作流与文档。
+- 发布时 `npm test` 通过：完整性校验 45/45、模拟 Host 的 autopilot 行为套件、回执/作用域场景 22/22。校验覆盖 persona 与其 38,000 字符预算、工具 schema、受门禁终止实现、`dsh-agent-automation: "^0.6.0"` 可选 `peerDependencies`、不再内置或嵌套 automation、导出、已启用工作流与文档。
+- **v1.7.0 人设压缩：** `prompt.md` 与生成的 `cordis.patch.yml` persona 逐字节一致，均为 37,096 字符（从 51,426 减少 27.9%）。运行时代码未改；新的预算守卫与全部既有 prompt 契约锚点均通过。
 - 行为套件使用假 Host 与假会话控制器，覆盖新建、派发、跟踪、唤醒、作用域拒绝、确认拒绝、归档/停止请求、registry 缺失、归档证据失败、释放清理，以及回执保密/过期/失败、跨 Controller 隔离、伪造回报、可选能力缺失和同步消费重放。它不创建真实会话、不调用 live 模型，也不授予真实终止权限。
 - **v1.6.0 隔离组成证据：** 在 Windows、DSH 0.3.0-rc.5 上，用官方插件 CLI 把最终 v1.6.0/0.6.0 tarball 装入全新一次性 `DSH_HOME` 后，在进程内启动真实安装的 Web profile，只读盘点返回根上下文与 Controller autopilot 均 active、6 个预设、25 行、无 `broken` 诊断。第二个全新 profile 只装 Controller v1.6.0，同样报告 autopilot active、automation 行数为 0、无 `broken`；这验证了组成层面的可选性。这些结果不证明模型调用、回执确认、唤醒投递、当前用户 profile 已升级或生产终止；原生 Schedule 投递、真实模型唤醒与生产终止仍须按[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)实机确认。此前 v1.5.0/v0.5.0 的 pending autopilot 记录属于历史，因为 v1.5 强制依赖 peer，v1.6 改为可选。
 

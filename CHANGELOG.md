@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.7.0] - 2027-01-02
+
+Persona compaction only; runtime behavior and tool code are unchanged from v1.6.0.
+
+### Changed
+
+- Rewrote `prompt.md` from 51,426 to 37,096 characters (27.9% smaller) and from 332 to 274 lines. Removed repeated prose and merged duplicated sections while retaining autonomous low-risk dispatch and its limits, evidence-based acceptance, gated session termination, optional external automation, untrusted child reports, bounded condition authority, and all high-risk confirmation rules.
+- Rebuilt `cordis.patch.yml` so the generated persona matches the compact source. Added a validator budget guard (38,000 characters) and updated prompt-contract anchors for the revised wording.
+- Updated README, Chinese README, locale metadata and package version to 1.7.0. The v1.6.0 runtime evidence remains historical; v1.7.0 was validated by the offline integrity and simulated-host suites, not by a new real-host composition run.
+
 ## [1.6.0] - 2027-01-01
 
 Scoped child-turn reports and optional receipt acknowledgement. Released with offline/simulated-host tests and a read-only composition check of both tarballs in an isolated real Web profile; model-backed wakeups, receipt acknowledgement and native Schedule delivery remain unverified.

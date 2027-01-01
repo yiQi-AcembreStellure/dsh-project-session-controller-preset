@@ -2,9 +2,9 @@
 
 [中文说明](./README.zh.md) · [MIT License](./LICENSE) · [Changelog](./CHANGELOG.md)
 
-A DeepSeek Harness (DSH) agent preset that helps one authorized project run AI-managed sessions with a traceable ledger, verifiable directives, explicit acceptance and guarded high-risk actions. Version **1.6.0** hardens automatic child-turn reporting with exact Controller/child scope, optional engine-verified delivery receipts, and bounded timeout/disposal cleanup. Event automation remains a separately installed plugin and is now an **optional** peer.
+A DeepSeek Harness (DSH) agent preset that helps one authorized project run AI-managed sessions with a traceable ledger, verifiable directives, explicit acceptance and guarded high-risk actions. Version **1.7.0** keeps the v1.6.0 runtime behavior and compacts the Controller persona from 51,426 to 37,096 characters (27.9% smaller) without removing governance, reporting, automation or high-risk safeguards. Event automation remains a separately installed **optional** peer.
 
-> **Released v1.6.0 (2027-01-01).** Evidence covers the committed offline integrity and simulated-host behavior tests plus a read-only composition check of both final tarballs in a fresh disposable DSH Web profile on Windows with DSH 0.3.0-rc.5. The composition check proved installation, activation and optional-peer wiring only; a separate Controller-only disposable profile also reported an active autopilot with no automation row. A real model-backed child session waking a real Controller is not yet verified end to end for this version. See [Validation status](#validation-status) and the [real-host acceptance checklist](./docs/REAL-HOST-VERIFICATION.md).
+> **Released v1.7.0 (2027-01-02).** This is a persona compaction release: runtime code is unchanged from v1.6.0 and offline integrity/behavior tests pass. The v1.7.0 tarball's real-host composition was not rerun. The v1.6.0 evidence covers offline integrity/simulated-host tests plus a read-only composition check of both v1.6.0/v0.6.0 tarballs in a fresh disposable DSH Web profile on Windows with DSH 0.3.0-rc.5; that check proved installation, activation and optional-peer wiring only. A real model-backed child session waking a real Controller is still not yet verified end to end. See [Validation status](#validation-status) and the [real-host acceptance checklist](./docs/REAL-HOST-VERIFICATION.md).
 
 ## What it does
 
@@ -18,19 +18,19 @@ A DeepSeek Harness (DSH) agent preset that helps one authorized project run AI-m
 | Optional receipt acknowledgement | When a compatible, active [`dsh-agent-automation`](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) peer exposes its receipt capability, the plugin can add opaque, single-use delivery controls to a child report and report acknowledgement to the engine. Without the peer, ordinary best-effort child reports continue. |
 | Optional standalone automation | The independently installed automation v0.6.x peer supplies six `automation_condition_*` tools for event-driven native Schedule conditions. The Controller and its four session tools do not depend on it. |
 
-## Installation (v1.6.0)
+## Installation (v1.7.0)
 
 Requirements: DSH Web or Desktop profile (baseline 0.3.0-rc.5), access to the profile's plugin CLI, and the official `sessionController`, `workspaceRegistry`, `sessionQuery` and `session-control` services used by the session tools. The Controller itself does not require event automation. If you install the optional automation peer for conditions or verified receipts, it may use local watchers, network access and configured models under its own documented limits.
 
 The automation plugin is an **optional external peer**. The Controller manifest declares `dsh-agent-automation: "^0.6.0"` and marks it optional in `peerDependenciesMeta`. It is **not vendored** into this package, is not copied under `vendor/`, and is not nested or mounted again inside the Controller preset. Install it into the same profile only when you want its condition tools or engine-verified receipt acknowledgement.
 
-1. Install the **Controller v1.6.0** tarball from this repository's [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.6.0). It works on its own.
-2. Optionally install the separately published **automation v0.6.0** tarball from its [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) as its own profile bundle in the same profile. It publishes a parent-scoped `agentAutomation` capability and registers its six tools profile-wide. Both tarballs are published by their repositories' v1.6.0/v0.6.0 releases; do not substitute the older v0.5.0 tarball and expect receipt controls.
+1. Install the **Controller v1.7.0** tarball from this repository's [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.7.0). It works on its own.
+2. Optionally install the separately published **automation v0.6.0** tarball from its [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) as its own profile bundle in the same profile. It publishes a parent-scoped `agentAutomation` capability and registers its six tools profile-wide. The Controller and automation tarballs are published by v1.7.0 and v0.6.0 respectively; do not substitute the older v0.5.0 automation tarball and expect receipt controls.
 
 The profile-management command is passed through to pnpm by the installed DSH launcher; use the launcher of the DSH build you run (the desktop executable is not an interactive `dsh` shell command). For example, where `dsh` is available on PATH:
 
 ```sh
-dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.6.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.7.0.tgz
 # Optional companion, installed after the Controller:
 dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.6.0.tgz
 ```
@@ -38,7 +38,7 @@ dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.6.0.tgz
 The launcher forwards `plugin` arguments to pnpm inside the profile. A source archive or a release tarball both count as a local installation; the official DSH plugin manager owns the dependency record and bundle activation rather than hand-edited profile files.
 
 - Without the optional peer, the Controller still loads and its session tools and ordinary child-turn reports still work. It resolves `agentAutomation` without declaring it as a required inject; there are no engine receipt control lines, and the six condition tools are unavailable. If the user asks for an automatic trigger, the Controller must report that capability as unavailable rather than emulate it.
-- For the full v1.6 integration, upgrade from Controller v1.5/v0.5 automation to Controller v1.6.0 and automation v0.6.0 together. Keep exactly one profile-wide automation bundle. Use the DSH plugin manager for replacement; do not manually edit profile package manifests.
+- v1.7.0 keeps v1.6.0's optional-peer behavior. When upgrading from Controller v1.5 with automation v0.5, install Controller v1.7.0 and automation v0.6.0 together. Keep exactly one profile-wide automation bundle. Use the DSH plugin manager for replacement; do not manually edit profile package manifests.
 - The official [dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) project is MIT licensed. Its README documents the six tools, event kinds, deterministic rules and optional judge.
 
 ## Session tools
@@ -109,7 +109,8 @@ The condition kinds are `session_end`, `file_changed`, `web_changed` and `github
 
 ## Validation status
 
-- `npm test` passed at release: 44/44 integrity checks, the simulated-Host autopilot behavior suite and 22/22 receipt/scoping scenarios. Integrity checks cover the persona, tool schemas, gated termination implementation, optional `peerDependencies` of `dsh-agent-automation: "^0.6.0"`, absence of vendored/nested automation, package exports, the active workflow and docs.
+- `npm test` passed at release: 45/45 integrity checks, the simulated-Host autopilot behavior suite and 22/22 receipt/scoping scenarios. Integrity checks cover the persona and its 38,000-character budget, tool schemas, gated termination implementation, optional `peerDependencies` of `dsh-agent-automation: "^0.6.0"`, absence of vendored/nested automation, package exports, the active workflow and docs.
+- **v1.7.0 persona compaction:** `prompt.md` and generated `cordis.patch.yml` persona are byte-identical at 37,096 characters (down from 51,426; 27.9% smaller). Runtime code is unchanged; the new validation guard and all existing prompt-contract anchors passed.
 - The behavior suites use a fake host and fake session controller. They cover creation, dispatch, tracking, wakeups, scope checks, confirmation refusal, archive/stop request, missing registry, archive evidence failure, cleanup, receipt token secrecy/expiry, cross-Controller isolation, spoofed reports and optional-capability absence. They do not create real sessions, call a live model or grant real termination authority.
 - **v1.6.0 isolated composition evidence:** with the final v1.6.0/0.6.0 tarballs installed by the official plugin CLI into a fresh disposable `DSH_HOME` on Windows with DSH 0.3.0-rc.5, the real installed Web profile booted in-process and its read-only inventory reported an active root and Controller autopilot, six presets, 25 rows and no `broken` diagnostic. A second fresh profile with Controller v1.6.0 alone reported the same active autopilot with zero automation rows and no `broken` diagnostic, confirming optionality at composition level. These results do not prove model calls, receipt acknowledgement, wake delivery, account/profile upgrade or production termination. Native Schedule delivery, real model-backed wakeups and production termination still require the [real-host checklist](./docs/REAL-HOST-VERIFICATION.md). The earlier v1.5.0/v0.5.0 pending-autopilot evidence is historical because v1.5 required the peer; v1.6 treats it as optional.
 

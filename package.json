@@ -1,6 +1,6 @@
 {
   "name": "dsh-project-session-controller-preset",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "DeepSeek Harness agent preset for single-project session governance: project-scoped discovery, autonomous session creation and directive dispatch, explicitly confirmed archive-stop of project sessions, evidence-based acceptance, parent/child-scoped child-turn reports with optional receipt acknowledgement, and optional external event-condition automation through native Schedule.",
   "license": "MIT",
   "author": "yiQi-AcembreStellure",
