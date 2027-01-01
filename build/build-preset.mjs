@@ -24,9 +24,10 @@ const head = `# project-session-controller-preset bundle patch: declares the
 # project-scoped discovery, autonomous directive delivery, creation of a new
 # accountable project session when no existing owner fits, and confirmed archive-stop.
 # The shipped session_send_message remains the low-level delivery primitive.
-# Event-driven condition tools come from the separately installed, REQUIRED
-# non-optional peer plugin dsh-agent-automation. It is activated as its own
-# profile bundle (not vendored here and not nested/mounted inside this preset).
+# Event-driven condition tools are an OPTIONAL capability supplied by the
+# separately installed dsh-agent-automation plugin, when present. Receipt
+# verification and reporting acknowledgement are also optional; the Controller
+# dispatches and reports without that peer. It is not vendored, nested or mounted.
 - insert:
     - id: preset-project-session-controller
       name: '@deepseek-ai/dsh-agent-preset'

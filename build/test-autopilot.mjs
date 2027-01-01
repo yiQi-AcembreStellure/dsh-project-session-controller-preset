@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const { apply, name, inject } = await import(pathToFileURL(join(root, 'autopilot.js')).href)
 assert.equal(name, 'project-session-controller-autopilot')
-assert.deepEqual(inject, ['tools', 'sessionController', 'workspaceRegistry', 'agentAutomation']) // standalone required peer capability
+assert.deepEqual(inject, ['tools', 'sessionController', 'workspaceRegistry']) // receipts are optional, never a mandatory Cordis dependency
 const project = 'C:\\work\\alpha'
 const own = ['self','a','b','c','arch','sub','blank'].map((x) => 's-' + x)
 const ws = [{ id: 'w1', path: project, sessionIds: own }]
@@ -397,4 +397,3 @@ assert.equal(tools.has('session_dispatch'), false)
 assert.equal(tools.has('session_create'), false)
 assert.equal(tools.has('session_terminate'), false)
 console.log('PASS autopilot: inventory, dispatch, create, confirmed archive-stop, and automatic child-turn relay behavior verified with fake Host; no real messages or sessions')
-

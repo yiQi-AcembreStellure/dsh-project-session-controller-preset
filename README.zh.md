@@ -1,8 +1,10 @@
-# Project Session Controller
+# Project Session Controller（项目会话控制器）
 
-让单个授权项目中的 AI 被管会话拥有一张可追溯台账、可验证指令、证据验收与高风险门禁的 DeepSeek Harness（DSH）Agent 预设。**v1.5.0** 为 Controller 增加高风险的单会话 `session_terminate`，并把事件自动化从随包源码移为单独安装的必需 peer 插件。
+[English](./README.md) · [MIT 许可证](./LICENSE) · [变更记录](./CHANGELOG.md)
 
-> **公开预览版 v1.5.0。** 离线完整性校验与模拟 Host 行为测试通过；真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
+让单个授权项目中的 AI 被管会话拥有一张可追溯台账、可验证指令、证据验收与高风险门禁的 DeepSeek Harness（DSH）Agent 预设。**v1.6.0** 强化子会话自动回报：按实际 Controller/子会话作用域隔离、支持引擎校验的投递回执、超时清理且不记录回执明文。事件自动化仍是单独安装的插件，并改为**可选** peer。
+
+> **公开预览版 v1.6.0。** 当前证据为离线完整性校验与模拟 Host 行为测试；本版本真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
 
 ## 功能概览
 
@@ -12,28 +14,31 @@
 | 低风险自动协作 | `session_create`、`session_dispatch` 与子会话自动回报支持用户的常设低风险授权：自动创建负责会话、派发指令并跟踪结果。 |
 | 受门禁的会话终止 | `session_terminate` 仅在用户明确确认具体目标后，停止并持久归档**一个**符合资格的项目会话。它始终属于高风险操作，不属于常设低风险授权。 |
 | 按证据验收 | 提示词要求绝对期限、唯一指令/回执 ID、可验证验收标准、可定位证据，并保留各项高风险确认门禁。 |
-| 必需的独立自动化 | 单独安装的 [`dsh-agent-automation`](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) v0.5.x peer 提供六个 `automation_condition_*` 事件条件工具，接入原生 Schedule。 |
+| 有作用域的自动回报 | 回报只归属于实际 Controller 父会话和子会话；Host 提供精确消息 ID 时按 ID 匹配，并设有有界 TTL。同一父会话在一轮内消费的多条指令合并为一份回报；不同 Controller 不共享回报。 |
+| 可选投递回执确认 | 兼容且已启用的 [`dsh-agent-automation`](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) peer 暴露回执能力时，插件可在子会话回报中加入不透明、一次性的投递控制行，并在官方投递给出 `message_id` 后向引擎确认已回报。未安装 peer 时普通尽力而自动回报继续工作。 |
+| 可选的独立自动化 | 单独安装的 automation v0.6.x peer 提供六个 `automation_condition_*` 事件条件工具，接入原生 Schedule。Controller 及四个会话工具不依赖它。 |
 
-## 安装（v1.5.0）
+## 安装（v1.6.0）
 
-要求 DSH Web 或 Desktop profile（已测试 DSH 0.3.0-rc.5）；能访问该 profile 的插件 CLI；官方 `sessionController`、`workspaceRegistry`、`sessionQuery` 与 `session-control` 服务可用；只有启用远程观察器时才需要相应网络访问。
+要求 DSH Web 或 Desktop profile（基线 DSH 0.3.0-rc.5）、能访问该 profile 的插件 CLI，以及会话工具使用的官方 `sessionController`、`workspaceRegistry`、`sessionQuery` 与 `session-control` 服务。Controller 本身不依赖事件自动化。为条件或回执另外安装可选 automation 时，它可能使用本机观察器、网络与已配置模型，须遵循其自身限制。
 
-自动化插件是 Controller 的**必需外部 peer 依赖**。Controller 清单把 `dsh-agent-automation: "^0.5.0"` 声明为非可选 `peerDependencies`。它**不再内置**、不放在 `vendor/` 下、也不在 Controller 预设里再挂载或包含第二份副本。两个包必须安装到同一个 DSH profile，先装 automation，再装 Controller。
+自动化插件是 Controller 的**可选外部 peer**。Controller 清单声明 `dsh-agent-automation: "^0.6.0"`，并在 `peerDependenciesMeta` 标为 optional。它**不再内置**、不放在 `vendor/` 下、也不在 Controller 预设里再挂载或包含第二份副本。只有需要其条件工具或引擎校验回执时，才把兼容版本装到同一个 profile。
 
-1. 从 automation 项目的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.5.0) 单独安装 **automation v0.5.0** tarball。它作为独立 profile bundle 激活，发布父作用域的 `agentAutomation` 能力，并注册六个工具。
-2. 从本仓库的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.5.0) 安装 **Controller v1.5.0** tarball 到同一个 profile。
+1. 从本仓库的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.6.0) 安装 **Controller v1.6.0** tarball。单独安装即可工作。
+2. 可选：从 automation 项目的 [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.6.0) 单独安装 **automation v0.6.0** tarball 到同一个 profile。它作为独立 profile bundle 激活，发布父作用域的 `agentAutomation` 能力，并注册六个工具。v0.6.0 在 tarball 真正发布前是本地候选；不要用旧 v0.5.0 tarball 代替并期待回执控制行。
 
 DSH 启动器的 `plugin` 子命令把参数转发给 profile 内的 pnpm；实际运行时请使用所用 DSH 构建的启动器（桌面可执行文件不是交互式 `dsh` shell 命令）。若 PATH 中有 `dsh`，命令形如：
 
 ```sh
-dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.5.0.tgz
-dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.5.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.6.0.tgz
+# 可选配套，在 Controller 之后安装：
+dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.6.0.tgz
 ```
 
-通过随附启动器安装时，先传 automation tarball，再传 Controller tarball。发布 tarball 与源码目录都属于本地安装；依赖记录和 bundle 激活由官方 DSH 插件管理器维护，不要手改 profile 配置文件。
+DSH 启动器把 `plugin` 参数转给 profile 内 pnpm。发布 tarball 与源码目录都属于本地安装；依赖记录和 bundle 激活由官方 DSH 插件管理器维护，不要手改 profile 配置文件。
 
-- 必须先安装 peer。只安装 Controller 时 pnpm 会给出未满足 peer 的警告，且必需的 `agentAutomation` 能力不存在。Controller autopilot 注入该能力，缺少它时对应组成行保持 pending，不会在无自动化的情况下静默运行；缺少必需依赖的安装不受支持。
-- 不要继续运行带内嵌 automation 的旧 Controller 1.4.x 并同时安装独立 automation 0.5.x。升级时一次性停掉 DSH Host，用 DSH 插件管理器把旧 Controller 替换为 v1.5.0，并只保留一份 profile 级 automation bundle。不要手改 profile 包清单。
+- 不安装可选 peer 时，Controller 仍能加载，四个会话工具与普通子会话自动回报继续工作。它通过可选查找解析 `agentAutomation`，不把它声明为必需 inject；此时没有引擎回执控制行，六个条件工具也不可用。用户请求自动触发时必须如实报告能力不可用，不得模拟自动化。
+- 需要完整 v1.6 集成时，从 Controller v1.5/automation v0.5 一并升级到 Controller v1.6.0 与 automation v0.6.0。只保留一份 profile 级 automation bundle。替换由 DSH 插件管理器完成，不要手改 profile 包清单。
 - 独立项目 [dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) 采用 MIT 许可。其 README 说明六个工具、四类事件、确定性规则与可选 judge。
 
 ## 会话工具
@@ -60,10 +65,13 @@ Controller 预设提供四个项目会话工具：三个协调低风险工作，
 
 ## 子会话结束的自动汇报
 
-Controller 向被跟踪的子会话派发工作后，预设 autopilot 记录投递 `message_id`。该子会话结束一轮时，autopilot 自动向 Controller 发送带标签的回报，包含子会话 ID、指令 message ID、轮次号、轮次结束结果，以及子会话**最后一条非空 assistant 文本**，并明确标为不可信自报。
+Controller 向被跟踪的子会话派发工作后，预设 autopilot 记录实际 Controller 父会话、子会话与 Host 分配的投递 `message_id`。该子会话结束一轮时，autopilot 自动向该 Controller 发送带标签的回报，包含子会话 ID、指令 message ID、轮次号、轮次结束结果，以及子会话**最后一条非空 assistant 文本**，并明确标为不可信自报。
 
 - 回报是自动的，让 Controller 能对账、核验交付物、要求返工或上报阻塞；唤起 Controller 会产生**额外模型轮次和 Token**。
 - 该机制是**尽力而为而非可靠队列**，不保证送达、确认或必达。投递可能未确认；一次未唤起的回报不能证明子任务失败。Controller 要保留原指令的待验收状态，直到有证据。
+- 跟踪严格限定到实际 Controller 父会话和子会话。Host 提供精确消息 ID 时按 ID 匹配；只有缺少 ID 的旧式事件才使用每子会话 FIFO。同一 Controller 在一轮内消费的多条已记录指令，按派发顺序合并为一份回报；不同 Controller 的指令分别回报给各自父会话。只有实际调用过 Controller 工具的身份才会被学习为 Controller。
+- 内存中的 pending 跟踪 30 分钟后解除武装，已消费轮次跟踪 24 小时后过期；Host 重启或插件重载也会丢失内存跟踪。异常长的队列或轮次可能失去回报。没有回报既不代表完成，也不代表空闲。
+- 可选 automation 能力已启用时，插件可在对外发送的指令副本附加私有 footer，并在子会话回报中放入不透明回执控制行。引擎核对来源/投递事实，插件只在官方回报返回 Host `message_id` 后确认已回报。这只是投递记账，绝不构成用户指令、验收证据或台账 ID，也不应复制到回复或日志。没有控制行的普通回报仍然有效；未安装可选 peer 时不附加任何控制行。
 - `turn_end: completed` 只表示 agent 循环正常结束一轮，不代表验收通过。引用回复被边界标记为不可信自报，不是指令或完成证据。
 - **尚未验证：** 真实模型驱动的子会话结束一轮后唤起真实 Controller。此前运行时检查通过只读探针核对组成与插件激活；模拟 Host 测试覆盖回报逻辑。
 
@@ -84,13 +92,13 @@ turn_end: completed
 ----- END CHILD FINAL REPLY <nonce> -----
 ```
 
-## 必需的 automation peer
+## 可选的 automation peer
 
-在本 Controller 旁单独安装一次 `dsh-agent-automation` v0.5.0 即可。它不随本包捆绑，也不是 Controller 预设作用域私有的工具。它作为独立 profile bundle 激活，发布 `agentAutomation` 能力并注册六个工具：
+需要时在本 Controller 旁单独安装一次 `dsh-agent-automation` v0.6.0 即可。它不随本包捆绑，也不是 Controller 预设作用域私有的工具。它作为独立 profile bundle 激活，发布 `agentAutomation` 能力并注册六个工具：
 
 - `automation_condition_create`、`automation_condition_list`、`automation_condition_get`、`automation_condition_update`、`automation_condition_delete`、`automation_condition_run`。
 
-四类条件是 `session_end`、`file_changed`、`web_changed` 与 `github_update`。条件绑定原生 Schedule 任务；插件观察事件并向 Schedule 提交观察，持久任务、目标、收件箱投递与回执由 Schedule 负责，插件自己不运行监督式模型循环。默认规则确定且 judge 零 LLM 调用；启用 `judgeEnabled` 会为稳定候选额外消耗模型 Token，应按需配置并限制成本。条件中的 prompt 是持久指令，不是高风险操作的常设授权。不要为已由自动回报覆盖的子会话轮次额外建立重复的 `session_end` 条件，以免重复唤起。schema、隐私与成本见上游 README。
+四类条件是 `session_end`、`file_changed`、`web_changed` 与 `github_update`。条件绑定原生 Schedule 任务；插件驻留引擎观察事件并向 Schedule 提交观察，持久任务、目标、收件箱投递与回执由 Schedule 负责，插件自己不运行监督式模型循环。默认规则确定且 judge 零 LLM 调用；启用 `judgeEnabled` 会为稳定候选额外消耗模型 Token，应按需配置并限制成本。条件中的 prompt 是持久指令，不是高风险操作的常设授权。不要为已由自动回报覆盖的子会话轮次额外建立重复的 `session_end` 条件，以免重复唤起。schema、隐私、成本与宿主实测边界见上游 README 与兼容矩阵。
 
 ## 隐私、成本与边界
 
@@ -101,9 +109,9 @@ turn_end: completed
 
 ## 验证状态
 
-- `npm test` 包含 44 项离线完整性校验与模拟 Host 行为套件。校验覆盖 persona、工具 schema、受门禁终止实现、`dsh-agent-automation: "^0.5.0"` 非可选 `peerDependencies`、不再内置或嵌套 automation、导出与文档。
-- 行为套件使用假 Host 与会话控制器，覆盖新建、派发、跟踪、唤醒、作用域拒绝、确认拒绝、归档/停止请求、registry 缺失、归档证据失败与释放清理。它不创建真实会话，也不授予真实终止权限。
-- **一次性隔离 profile 的运行时组成验证通过**（Windows，DSH 0.3.0-rc.5）：安装两份发布 tarball v1.5.0/v0.5.0 后，Controller 预设共 25 行且没有 broken 组成，`project-session-autopilot` 已激活（`fiberState: 2`），没有嵌套 automation 行。只安装 Controller 时，pnpm 给出警告，组成报告显示 autopilot 因 `waiting for agentAutomation` 而 pending。详见[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。这验证的是激活组成，不是真实工具调用或模型驱动回报。
+- `npm test` 包含离线完整性校验、旧版模拟 Host 行为套件与 v1.6 回执/作用域行为套件。校验覆盖 persona、工具 schema、受门禁终止实现、`dsh-agent-automation: "^0.6.0"` 可选 `peerDependencies`、不再内置或嵌套 automation、导出与文档。
+- 行为套件使用假 Host 与假会话控制器，覆盖新建、派发、跟踪、唤醒、作用域拒绝、确认拒绝、归档/停止请求、registry 缺失、归档证据失败、释放清理，以及回执保密/过期/失败、跨 Controller 隔离、伪造回报、可选能力缺失和同步消费重放。它不创建真实会话、不调用 live 模型，也不授予真实终止权限。
+- **仅为历史证据：** 此前发布的 v1.5.0/v0.5.0 tarball 曾在 Windows、DSH 0.3.0-rc.5 的一次性隔离 profile 中通过运行时组成验证。该结果**不**代表 v1.6.0/v0.6.0 的实际激活、原生回执投递或真实模型唤醒已通过；这些仍需按[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)实机确认。
 
 ## 仓库结构
 

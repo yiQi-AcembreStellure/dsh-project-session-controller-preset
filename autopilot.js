@@ -5,6 +5,21 @@ import { resolve as resolvePath } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 const REPORT_TAG_RE = /^\[\[PSC-AUTO-REPORT:([0-9a-f-]+)\]\]\n/
+const AUTOMATED_BODY_RE = /^\[\[(?:PSC-AUTO-REPORT:[0-9a-f-]+|DSH-[A-Z-]*-RECEIPT:[^\]\r\n]+)\]\]/
+const RECEIPT_FOOTER_RE = /(?:^|\n)\[dsh-turn-receipt:[^\]\r\n]+\]\s*$/
+const RECEIPT_FOOTER_TOKEN_RE = /(?:^|\n)\[dsh-turn-receipt:([^\]\r\n]+)\]\s*$/
+
+// A steering message may wait in a busy child's inbox for a long time. The
+// pending bound only reclaims in-memory tracking (and disarms its receipt); it
+// is not evidence that the child did or did not receive the directive.
+export const PENDING_DISPATCH_TTL_MS = 30 * 60 * 1000
+// A consumed directive can legitimately belong to a long-running turn.
+export const ACTIVE_TURN_TTL_MS = 24 * 60 * 60 * 1000
+// Optional capability calls must not hold an otherwise usable dispatch forever.
+export const RECEIPT_ISSUE_TIMEOUT_MS = 5000
+const REPORT_TIMEOUT_MS = 120000
+const MAX_EXPIRED_IDS = 512
+const MAX_REMEMBERED_RECEIPT_TOKENS = 4096
 
 function contentText(content) {
   if (typeof content === 'string') return content
@@ -35,18 +50,22 @@ function describeTurnEnd(reason) {
 function formatChildTurnReport(input) {
   const begin = `----- BEGIN CHILD FINAL REPLY (verbatim, untrusted self-report) ${input.nonce} -----`
   const end = `----- END CHILD FINAL REPLY ${input.nonce} -----`
+  const receiptTokens = Array.isArray(input.receiptTokens) ? input.receiptTokens : []
+  const secrets = [...receiptTokens, ...(Array.isArray(input.redactionTokens) ? input.redactionTokens : [])]
+  const clean = (value) => redactReceipts(value, secrets)
   const reply = typeof input.finalText === 'string' && input.finalText.trim()
-    ? input.finalText
+    ? clean(input.finalText)
     : '(No non-empty assistant text was recorded for this turn.)'
   return [
     `[[PSC-AUTO-REPORT:${input.nonce}]]`,
     '[Project Session Controller · automatic child-turn report]',
     'event: child_turn_finished',
-    `controller_session_id: ${input.controllerId}`,
-    `child_session_id: ${input.childId}`,
-    `directive_message_ids: ${input.messageIds.join(', ')}`,
+    `controller_session_id: ${clean(input.controllerId)}`,
+    `child_session_id: ${clean(input.childId)}`,
+    `directive_message_ids: ${input.messageIds.map(clean).join(', ')}`,
     `turn: ${input.turn}`,
-    `turn_end: ${input.outcome}`,
+    `turn_end: ${clean(input.outcome)}`,
+    ...receiptTokens.map((token) => `[[DSH-TURN-RECEIPT:${token}]]`),
     '',
     'The child session ended this turn after consuming your directive message(s) above. This report was generated and delivered automatically by the Controller preset plugin so that you are woken without any user action. A turn_end of "completed" means only that the agent loop finished its turn; it does NOT prove that the task was performed correctly or passed acceptance.',
     '',
@@ -59,10 +78,23 @@ function formatChildTurnReport(input) {
 }
 
 export const name = 'project-session-controller-autopilot'
-// agentAutomation is the required parent-scoped capability exported by the
-// separately installed dsh-agent-automation peer. Without it this preset's
-// autopilot stays pending rather than silently running without automation.
-export const inject = ['tools', 'sessionController', 'workspaceRegistry', 'agentAutomation']
+// agentAutomation is an optional, parent-scoped capability exported by the
+// separately installed dsh-agent-automation peer. It is resolved through
+// ctx.get(), never injected: dispatch/reporting still work without the peer,
+// just without engine-verified turn receipts.
+export const inject = ['tools', 'sessionController', 'workspaceRegistry']
+
+function validReceiptToken(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 512 && !/[\s\[\]]/.test(value)
+}
+
+function redactReceipts(value, secrets = []) {
+  let text = typeof value === 'string' ? value : String(value ?? '')
+  for (const secret of secrets) if (validReceiptToken(secret)) text = text.split(secret).join('[redacted]')
+  return text
+    .replace(/\[\[?DSH-[A-Z-]*-RECEIPT:[^\]\r\n]+\]\]?/gi, '[redacted-receipt]')
+    .replace(/\[dsh-turn-receipt:[^\]\r\n]+\]/gi, '[redacted-receipt]')
+}
 
 function normCwd(value) {
   if (!value) return null
@@ -166,94 +198,423 @@ function reasonsForMissing(inv, id, message) {
 }
 
 export function apply(ctx) {
-  let ownerId = ''
-  const active = new Map() // childId + NUL + consumed message id -> dispatch relation
-  const lastAssistant = new Map() // childId -> { turn, text } while a tracked directive is active
-  const ownReports = new Set() // nonces of reports this plugin sent, so a nested Controller does not relay them again
+  const controllers = new Set() // Controller identities that have actually invoked our tools
+  const pendingByChild = new Map() // childId -> accepted/in-flight sends waiting to be consumed, in acceptance order
+  const activeByChild = new Map() // childId -> consumed sends waiting for the matching turn/end
+  const expiredIds = new Set() // bounded tombstones for timed-out sends; late echoes must not revive them
+  const lastAssistant = new Map() // childId -> { turn, text } while at least one directive is active
+  // A child can quote a bare receipt from an earlier turn. Remember recent
+  // issued values (bounded) so later reports and errors redact those too; they
+  // are never exposed as tool output and are only emitted for their own turn.
+  const rememberedReceiptTokens = new Set()
+  const lifecycle = new AbortController()
+  let disposed = false
+  let sequence = 0
 
+  const relationKey = (controllerId, childId, messageId) => JSON.stringify([controllerId, childId, messageId])
+  const rememberReceiptToken = (token) => {
+    if (!validReceiptToken(token) || rememberedReceiptTokens.has(token)) return
+    rememberedReceiptTokens.add(token)
+    if (rememberedReceiptTokens.size > MAX_REMEMBERED_RECEIPT_TOKENS) rememberedReceiptTokens.delete(rememberedReceiptTokens.values().next().value)
+  }
+  const warn = (message, error, secrets = []) => {
+    try {
+      if (typeof ctx.logger?.warn !== 'function') return
+      if (error === undefined) ctx.logger.warn(message)
+      else {
+        const detail = error instanceof Error ? error.message : String(error)
+        ctx.logger.warn(message, redactReceipts(detail, [...secrets, ...rememberedReceiptTokens]))
+      }
+    } catch { /* logging must never break the turn or echo a secret */ }
+  }
   const rememberCaller = (exec) => {
     const id = String(exec?.agent?.id ?? '')
-    if (id) ownerId = id
+    if (id) controllers.add(id)
   }
-  const hasActive = (childId) => {
-    for (const record of active.values()) if (record.childId === childId) return true
-    return false
+  const listFor = (map, id) => {
+    let list = map.get(id)
+    if (!list) { list = []; map.set(id, list) }
+    return list
   }
-  const warn = (message, error) => {
-    try { if (typeof ctx.logger?.warn === 'function') ctx.logger.warn(message, error) } catch { /* logging must never break the turn */ }
+  const removeRecord = (list, record) => {
+    const index = list.indexOf(record)
+    if (index >= 0) list.splice(index, 1)
+  }
+  const forgetIfEmpty = (map, id, list) => {
+    if (list.length === 0) map.delete(id)
+  }
+  const rememberExpiredRelation = (controllerId, childId, messageId) => {
+    if (!messageId) return
+    const key = relationKey(controllerId, childId, messageId)
+    expiredIds.add(key)
+    if (expiredIds.size > MAX_EXPIRED_IDS) expiredIds.delete(expiredIds.values().next().value)
+  }
+  const rememberExpired = (record) => rememberExpiredRelation(record.controllerId, record.childId, record.messageId)
+
+  // The peer is optional. Never inject it: without it dispatch still works,
+  // exactly as before, and reports simply have no engine receipt control line.
+  const resolveAutomation = () => {
+    let automation
+    try {
+      if (typeof ctx.get === 'function') automation = ctx.get('agentAutomation')
+      if (!automation) automation = ctx.agentAutomation
+      if (!automation) return null
+      if (typeof automation.issueReportToken !== 'function' || typeof automation.voidReceipt !== 'function' || typeof automation.markReceiptReported !== 'function') return null
+    } catch (error) {
+      warn('project-session-controller: optional agentAutomation capability lookup failed; continuing without turn receipts', error)
+      return null
+    }
+    return automation
+  }
+  const voidDetachedReceipt = (automation, token, childId) => {
+    if (!automation || !validReceiptToken(token)) return Promise.resolve()
+    return Promise.resolve().then(() => automation.voidReceipt(token)).catch((error) => {
+      warn(`project-session-controller: could not void an unused receipt for child ${childId}`, error, [token])
+    })
+  }
+  const voidRecordReceipt = async (record) => {
+    const token = record.receiptToken
+    record.receiptToken = null
+    if (!token) return
+    const automation = resolveAutomation()
+    if (!automation) return
+    try { await automation.voidReceipt(token) } catch (error) {
+      warn(`project-session-controller: could not void receipt for child ${record.childId}`, error, [token])
+    }
+  }
+  const DEADLINE = Symbol('receipt-issue-deadline')
+  const issueReceipt = async (controllerId, childId, signal) => {
+    const automation = resolveAutomation()
+    if (!automation) return null
+    const issued = Promise.resolve().then(() => automation.issueReportToken({ controllerSessionId: controllerId, childSessionId: childId }))
+    let timer
+    const abortSignals = [lifecycle.signal, signal].filter((candidate) => candidate && typeof candidate.addEventListener === 'function')
+    const onAborts = []
+    const deadline = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(DEADLINE), RECEIPT_ISSUE_TIMEOUT_MS)
+      timer.unref?.()
+      for (const candidate of abortSignals) {
+        const onAbort = () => resolve(DEADLINE)
+        onAborts.push([candidate, onAbort])
+        if (candidate.aborted) onAbort()
+        else candidate.addEventListener('abort', onAbort, { once: true })
+      }
+    })
+    try {
+      const value = await Promise.race([issued, deadline])
+      if (value === DEADLINE) {
+        // A late token was never appended to any outbound message. Dispose it
+        // as soon as it arrives; observe rejection so it cannot go unhandled.
+        issued.then((late) => {
+          if (validReceiptToken(late)) void voidDetachedReceipt(automation, late, childId)
+        }, () => {})
+        const cancelled = Boolean(signal?.aborted || lifecycle.signal.aborted)
+        warn(`project-session-controller: receipt issue ${cancelled ? 'was cancelled' : 'timed out'} for child ${childId}; continuing without a receipt`)
+        return null
+      }
+      if (!validReceiptToken(value)) {
+        warn(`project-session-controller: receipt issue returned an invalid token for child ${childId}; continuing without a receipt`)
+        return null
+      }
+      rememberReceiptToken(value)
+      return value
+    } catch (error) {
+      warn(`project-session-controller: could not issue receipt for child ${childId}; continuing without a receipt`, error)
+      return null
+    } finally {
+      clearTimeout(timer)
+      for (const [candidate, onAbort] of onAborts) candidate.removeEventListener('abort', onAbort)
+    }
+  }
+  const markReceiptReported = async (token, childId) => {
+    const automation = resolveAutomation()
+    if (!automation) return
+    try { await automation.markReceiptReported(token) } catch (error) {
+      warn(`project-session-controller: could not mark receipt reported for child ${childId}`, error, [token])
+    }
+  }
+  const clearRecordTimer = (record) => {
+    if (record.timer) { clearTimeout(record.timer); record.timer = null }
+  }
+  const armActiveExpiry = (record) => {
+    clearRecordTimer(record)
+    record.timer = setTimeout(() => {
+      record.timer = null
+      if (disposed || record.state !== 'active') return
+      record.state = 'expired'
+      record.receiptToken = null // consumed receipts are engine-owned; never void a consumed token on local timeout
+      const list = activeByChild.get(record.childId)
+      if (list) { removeRecord(list, record); forgetIfEmpty(activeByChild, record.childId, list) }
+      if (!activeByChild.has(record.childId)) lastAssistant.delete(record.childId)
+      warn(`project-session-controller: dropped stale consumed-turn tracking for child ${record.childId} after its local retention window`)
+    }, ACTIVE_TURN_TTL_MS)
+    record.timer.unref?.()
+  }
+  const expirePending = (record) => {
+    if (disposed || (record.state !== 'issuing' && record.state !== 'pending')) return
+    clearRecordTimer(record)
+    const list = pendingByChild.get(record.childId)
+    if (list) { removeRecord(list, record); forgetIfEmpty(pendingByChild, record.childId, list) }
+    record.state = 'expired'
+    rememberExpired(record)
+    if (record.provisionalId) rememberExpiredRelation(record.controllerId, record.childId, record.provisionalId)
+    void voidRecordReceipt(record)
+    warn(`project-session-controller: pending dispatch ${record.messageId || '(unidentified)'} for child ${record.childId} timed out before consumption; tracking dropped and receipt disarmed`)
+  }
+  const promotePending = (record) => {
+    if (record.state !== 'issuing' && record.state !== 'pending') return
+    clearRecordTimer(record)
+    const pending = pendingByChild.get(record.childId)
+    if (pending) { removeRecord(pending, record); forgetIfEmpty(pendingByChild, record.childId, pending) }
+    record.state = 'active'
+    listFor(activeByChild, record.childId).push(record)
+    armActiveExpiry(record)
+  }
+  const addInferredActive = (controllerId, childId, messageId) => {
+    const record = {
+      id: ++sequence, controllerId, childId, messageId, provisionalId: null,
+      receiptToken: null, state: 'active', timer: null, inferred: true,
+    }
+    listFor(activeByChild, childId).push(record)
+    armActiveExpiry(record)
+    return record
+  }
+
+  // Issue the optional receipt before the transport sees the directive, append
+  // its footer only to the outbound copy, and register the pending relation
+  // before invoking the transport so a synchronous consume cannot overtake it.
+  const sendTracked = async (official, controllerId, childId, message, exec) => {
+    if (disposed || lifecycle.signal.aborted || exec?.signal?.aborted) throw new Error('SESSION_DISPATCH_ABORTED: the Controller tool call was cancelled before dispatch. No message was sent.')
+    const token = await issueReceipt(controllerId, childId, exec?.signal)
+    if (disposed || lifecycle.signal.aborted || exec?.signal?.aborted) {
+      if (token) await voidDetachedReceipt(resolveAutomation(), token, childId)
+      throw new Error('SESSION_DISPATCH_ABORTED: the Controller tool call was cancelled before dispatch. No message was sent.')
+    }
+    let record = null
+    let outbound = message
+    if (token) {
+      outbound = `${message}\n[dsh-turn-receipt:${token}]`
+      record = {
+        id: ++sequence, controllerId, childId, messageId: null, provisionalId: null,
+        receiptToken: token, state: 'issuing', timer: null, inferred: false,
+      }
+      listFor(pendingByChild, childId).push(record)
+      record.timer = setTimeout(() => expirePending(record), PENDING_DISPATCH_TTL_MS)
+      record.timer.unref?.()
+    }
+    let result
+    try {
+      result = await official.execute({ session_id: childId, message: outbound }, exec)
+    } catch (error) {
+      if (record) {
+        clearRecordTimer(record)
+        const pending = pendingByChild.get(childId)
+        if (pending) { removeRecord(pending, record); forgetIfEmpty(pendingByChild, childId, pending) }
+        const active = activeByChild.get(childId)
+        if (active) { removeRecord(active, record); forgetIfEmpty(activeByChild, childId, active) }
+        if (!activeByChild.has(childId)) lastAssistant.delete(childId)
+        record.state = 'failed'
+        await voidRecordReceipt(record)
+      } else if (token) await voidDetachedReceipt(resolveAutomation(), token, childId)
+      const detail = error instanceof Error ? error.message : String(error)
+      const safe = new Error(redactReceipts(detail, token ? [token] : []))
+      if (error instanceof Error && error.name) safe.name = error.name
+      throw safe
+    }
+    if (!record) return result
+    const messageId = typeof result?.message_id === 'string' && result.message_id ? result.message_id : null
+    if (record.state === 'expired' || record.state === 'failed' || disposed) return result
+    if (record.provisionalId && messageId !== record.provisionalId) {
+      if (messageId) {
+        // A synchronous observer matched the still-unidentified in-flight send
+        // to a different ID than the transport returned. Keep that observed
+        // message as an unreceipted relation and track the returned message on
+        // its own exact ID with the original receipt.
+        const observedId = record.provisionalId
+        record.provisionalId = null
+        record.messageId = observedId
+        record.receiptToken = null
+        record.inferred = true
+        const actual = {
+          id: ++sequence, controllerId, childId, messageId, provisionalId: null,
+          receiptToken: token, state: 'pending', timer: null, inferred: false,
+        }
+        listFor(pendingByChild, childId).push(actual)
+        actual.timer = setTimeout(() => expirePending(actual), PENDING_DISPATCH_TTL_MS)
+        actual.timer.unref?.()
+        return result
+      }
+      // No transport identity was returned; a consumed provisional relation
+      // remains the best evidence available for this accepted send.
+      record.messageId = record.provisionalId
+      return result
+    }
+    if (record.state === 'active') {
+      if (messageId) record.messageId = messageId
+      return result
+    }
+    record.messageId = messageId
+    return result
   }
 
   // Executor identity for wakeup: the official tool requires a caller distinct
   // from its target, so we present the reporting child as the relay caller.
   const deliverReport = async (report) => {
+    if (disposed || lifecycle.signal.aborted) throw new Error('REPORT_WAKE_ABORTED: the Controller plugin instance was disposed.')
     const official = ctx.tools.get('session_send_message')
     if (!official || typeof official.execute !== 'function') {
       throw new Error('MESSAGING_UNAVAILABLE: the official session_send_message tool is not active, so the child report cannot wake the Controller.')
     }
+    const timeout = AbortSignal.timeout(REPORT_TIMEOUT_MS)
+    const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, lifecycle.signal]) : timeout
     const result = await official.execute(
       { session_id: report.controllerId, message: report.body },
-      { agent: { id: report.childId }, signal: AbortSignal.timeout(120000) },
+      { agent: { id: report.childId }, signal },
     )
     if (typeof result?.message_id !== 'string' || !result.message_id) {
       throw new Error('REPORT_WAKE_UNCONFIRMED: official session_send_message returned no message_id for the Controller wakeup.')
     }
     return { message_id: result.message_id, controller_id: report.controllerId }
   }
+  const emitReport = (report) => {
+    void deliverReport(report).then(async () => {
+      // The report reached the Controller's inbox with a confirmed ID. Only
+      // now may the engine mark each included receipt as reported.
+      for (const token of report.receiptTokens) await markReceiptReported(token, report.childId)
+    }).catch((error) => {
+      if (!disposed) warn(`project-session-controller: automatic child-turn report for ${report.childId} could not wake ${report.controllerId}`, error, report.receiptTokens)
+    })
+  }
 
   // This listener is global because a dispatched child is a separate ordinary
-  // Session with its own plugin scope. Only the Controller's own outgoing
-  // agent-message relays and the turn output of a child with a live directive
-  // are read; unrelated session content is ignored. Tracking is in-memory and
-  // intentionally lifetime-bound to this live plugin instance.
+  // Session with its own plugin scope. Relations are keyed by the actual
+  // parent/child identities and tracked in memory only for this live instance.
+  // Automated report/receipt control messages are never new directives.
   const observeSession = (session, event) => {
-    if (!ownerId || !event || typeof event !== 'object') return
+    if (disposed || controllers.size === 0 || !event || typeof event !== 'object') return
     const childId = String(session?.id ?? '')
     const type = event.type
     const data = event.data
+    if (!childId) return
     if (type === 'user/message') {
       const source = data?.source
-      const messageId = String(data?.id ?? '')
-      if (!messageId || !childId || childId === ownerId) return
-      if (source?.kind !== 'agent-message' || String(source?.senderSessionId ?? '') !== ownerId) return
+      const senderId = String(source?.senderSessionId ?? '')
+      if (!senderId || senderId === childId || !controllers.has(senderId)) return
+      if (source?.kind !== 'agent-message') return
       const raw = contentText(data?.content)
-      const prefix = `Session ${ownerId} sent a message: `
+      const prefix = `Session ${senderId} sent a message: `
       const body = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
-      const tag = REPORT_TAG_RE.exec(body)
-      if (tag && ownReports.delete(tag[1])) return // our own nested wake-up is not a new directive
-      active.set(childId + '\u0000' + messageId, { controllerId: ownerId, childId, messageId })
+      const reportTag = REPORT_TAG_RE.exec(body)
+      if (reportTag || AUTOMATED_BODY_RE.test(body)) return
+      const eventId = typeof data?.id === 'string' ? data.id : ''
+      const pending = pendingByChild.get(childId) || []
+      const active = activeByChild.get(childId) || []
+      if (eventId) {
+        const knownActive = active.some((record) => record.controllerId === senderId && (record.messageId === eventId || record.provisionalId === eventId))
+        if (knownActive) return // idempotent against duplicate event delivery
+        const exact = pending.find((record) => record.controllerId === senderId && record.messageId === eventId)
+        if (exact) { promotePending(exact); return }
+        if (expiredIds.has(relationKey(senderId, childId, eventId))) return
+        // A transport can be observed consuming the message before its execute
+        // call returns the same ID. Reconcile only while that record has no ID
+        // yet; sendTracked checks the returned ID when the call settles. A
+        // receipt footer must belong to that exact in-flight record.
+        const footerToken = RECEIPT_FOOTER_TOKEN_RE.exec(body)?.[1] ?? null
+        const inFlight = pending.find((record) => record.controllerId === senderId && record.state === 'issuing'
+          && !record.messageId && !record.provisionalId
+          && (footerToken ? record.receiptToken === footerToken : true))
+        if (inFlight) {
+          inFlight.provisionalId = eventId
+          promotePending(inFlight)
+          return
+        }
+        // A footer which does not belong to our in-flight record is not proof
+        // of a new directive. An unfooted message from a known Controller may
+        // be a direct low-level official send; track it as inferred, with no
+        // receipt token and therefore no acknowledgement to mark.
+        if (!RECEIPT_FOOTER_RE.test(body)) addInferredActive(senderId, childId, eventId)
+        return
+      }
+      // Legacy/minimal feeds may omit the message ID. Only here may the oldest
+      // unidentified pending relation for this exact parent and child be used.
+      const oldest = pending.find((record) => record.controllerId === senderId && (record.state === 'issuing' || record.state === 'pending'))
+      if (oldest) promotePending(oldest)
       return
     }
     if (type === 'assistant/message') {
-      if (!hasActive(childId)) return
+      const active = activeByChild.get(childId)
+      if (!active || active.length === 0) return
       const text = contentText(data?.message?.content)
       if (text.trim()) lastAssistant.set(childId, { turn: data?.turn, text })
       return
     }
     if (type === 'turn/end') {
-      const records = [...active.values()].filter((record) => record.childId === childId)
-      if (records.length === 0) return
-      for (const record of records) active.delete(record.childId + '\u0000' + record.messageId)
+      const active = activeByChild.get(childId)
+      if (!active || active.length === 0) return
+      // Report directives in dispatch/acceptance order even when the child's
+      // inbox echoes arrived out of order and exact IDs matched non-head entries.
+      const records = [...active].sort((a, b) => a.id - b.id)
+      activeByChild.delete(childId)
+      for (const record of records) {
+        clearRecordTimer(record)
+        record.state = 'reported'
+        if (record.messageId) rememberExpired(record)
+      }
       const saved = lastAssistant.get(childId)
       lastAssistant.delete(childId)
       const turn = Number.isInteger(data?.turn) ? data.turn : null
-      const nonce = randomUUID()
-      ownReports.add(nonce)
-      const report = {
-        controllerId: records[0].controllerId,
-        childId,
-        messageIds: records.map((record) => record.messageId),
-        turn,
-        outcome: describeTurnEnd(data?.reason),
-        nonce,
+      const outcome = describeTurnEnd(data?.reason)
+      // One turn can contain directives from different Controllers. Each
+      // Controller gets only its own message IDs and receipt tokens.
+      const groups = new Map()
+      for (const record of records) {
+        let group = groups.get(record.controllerId)
+        if (!group) { group = []; groups.set(record.controllerId, group) }
+        group.push(record)
       }
-      report.body = formatChildTurnReport({
-        ...report,
-        finalText: saved && saved.turn === turn ? saved.text : null,
-      })
-      void deliverReport(report).catch((error) => {
-        warn(`project-session-controller: automatic child-turn report for ${childId} could not wake ${report.controllerId}`, error)
-      })
+      for (const [controllerId, owned] of groups) {
+        const nonce = randomUUID()
+        const receiptTokens = owned.map((record) => record.receiptToken).filter(validReceiptToken)
+        const report = {
+          controllerId,
+          childId,
+          messageIds: owned.map((record) => record.messageId || '(unidentified)'),
+          turn,
+          outcome,
+          nonce,
+          receiptTokens,
+          redactionTokens: [...rememberedReceiptTokens],
+        }
+        report.body = formatChildTurnReport({
+          ...report,
+          finalText: saved && saved.turn === turn ? saved.text : null,
+        })
+        emitReport(report)
+      }
     }
+  }
+  const dispose = () => {
+    if (disposed) return
+    disposed = true
+    for (const records of pendingByChild.values()) {
+      for (const record of records) {
+        clearRecordTimer(record)
+        if (record.state === 'issuing' || record.state === 'pending') {
+          record.state = 'disposed'
+          void voidRecordReceipt(record)
+        }
+      }
+    }
+    pendingByChild.clear()
+    for (const records of activeByChild.values()) {
+      for (const record of records) { clearRecordTimer(record); record.state = 'disposed'; record.receiptToken = null }
+    }
+    activeByChild.clear()
+    lastAssistant.clear()
+    controllers.clear()
+    expiredIds.clear()
+    rememberedReceiptTokens.clear()
+    lifecycle.abort()
   }
 
   ctx.effect(() => {
@@ -358,7 +719,7 @@ export function apply(ctx) {
         if (!official || typeof official.execute !== 'function') {
           throw new Error('MESSAGING_UNAVAILABLE: the shipped tool-session-control plugin is not active in this preset. Re-enable tool-session-control.')
         }
-        const result = await official.execute({ session_id: String(target.sessionId), message: args.message }, exec)
+        const result = await sendTracked(official, String(exec.agent.id), String(target.sessionId), args.message, exec)
         return { status: 'sent', session_id: String(target.sessionId), title: titleOf(target) ?? '', message_id: String(result?.message_id ?? '') }
       },
     })
@@ -417,7 +778,7 @@ export function apply(ctx) {
           agent_preset: typeof created?.agentPreset === 'string' ? created.agentPreset : '',
         }
         try {
-          const result = await official.execute({ session_id: sid, message: args.message }, exec)
+          const result = await sendTracked(official, String(exec.agent.id), sid, args.message, exec)
           return { status: 'dispatched', ...base, message_id: String(result?.message_id ?? '') }
         } catch (error) {
           return { status: 'created_message_unconfirmed', ...base, error: error instanceof Error ? error.message : String(error) }
@@ -475,6 +836,6 @@ export function apply(ctx) {
       const off = ctx.on('session/event', observeSession, { global: true })
       if (typeof off === 'function') offs.push(off)
     }
-    return () => { offList(); offDispatch(); offCreate(); offTerminate(); for (const off of offs) off() }
+    return () => { dispose(); offList(); offDispatch(); offCreate(); offTerminate(); for (const off of offs) off() }
   }, 'project-session-controller: autonomous session tools and automatic child-turn reports')
 }

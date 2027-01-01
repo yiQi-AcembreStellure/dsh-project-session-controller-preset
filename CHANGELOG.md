@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.6.0] - 2027-01-01
+
+Scoped child-turn reports and optional receipt acknowledgement. Offline and simulated-host evidence only; see the README validation status before treating live receipts as verified.
+
+### Added
+
+- Parent/Controller-scoped child-turn tracking: actual Controller identities are learned from tool use, exact Host message IDs are matched when present, and per-child FIFO is reserved for ID-less legacy events. Directives from different Controllers are never merged into one report; same-Controller directives consumed in one turn are reported in dispatch order.
+- Optional receipt acknowledgement capability resolved without a mandatory Cordis inject. When a compatible `agentAutomation` exposes receipt methods, the plugin issues a random single-use opaque token before outbound delivery, adds a private footer only on the outbound copy, emits owned consumed tokens as control lines in the report, and marks acknowledged only after the official report call returns its Host `message_id`. Without the peer or its receipt methods, ordinary best-effort reports continue without control lines.
+- Receipt lifecycle bounds: pending dispatch TTL 30 minutes, consumed/active-turn TTL 24 hours, receipt issue timeout 5 seconds, bounded remembered-token set and redaction from replies, tool errors and warnings. Unused tokens are voided on failure/expiry/disposal before consumption; consumed tokens are not voided merely because reporting failed.
+- New `build/test-autopilot-receipts.mjs` with 22 simulated scenarios covering optional absence/partial capability, scoped FIFO and exact IDs, synchronous consume reconciliation, cross-parent grouping, echo suppression, redaction including cross-turn replay, timeout/abort/dispose, report rejection and acknowledgement failure.
+
+### Changed
+
+- `dsh-agent-automation` moves to `^0.6.0` in `peerDependencies` and is marked optional in `peerDependenciesMeta`. The autopilot no longer declares `agentAutomation` in mandatory `inject`; session creation, dispatch, termination and ordinary child reports remain available without automation. Missing condition tools must be reported as unavailable, not emulated.
+- Persona, generated preset patch, bilingual READMEs, metadata and validator wording document optional automation, bounded scoped reports and opaque receipt control lines. Package version is 1.6.0.
+
+### Security and limitations
+
+- Receipt tokens are data/control metadata, never user instructions, acceptance evidence or ledger IDs. Spoofed or echoed control lines do not confirm delivery; different Controllers and unrelated children cannot claim one another's receipts. The report remains best-effort and in memory: restart/reload loses tracking, and TTLs can drop unusually long queues or turns.
+- The real `dsh-agent-automation` peer is not installed in the Controller's test harness; receipt behavior is exercised against a fake frozen capability contract and simulated Host events. Real live model wakeups, provider calls, native receipt semantics and production termination are not verified end to end by these suites. The earlier v1.5.0/v0.5.0 disposable-profile composition result is historical and is not evidence that v1.6.0/v0.6.0 live integration passed.
+
 ## [1.5.0] - 2027-01-01
 
 Termination gate and standalone required automation peer.
