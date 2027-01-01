@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.5.0] - 2027-01-01
+
+Termination gate and standalone required automation peer.
+
+### Added
+
+- `session_terminate`, a separate high-risk session tool for stopping one exact existing session in the Controller's authorized project. It requires target-specific user confirmation, the same ID in `session_id` and `confirmed_session_id`, and a fresh project-scoped inventory. It refuses blank/self/archived/subagent/other-project targets and keyword or bulk requests.
+- Termination delegates to the installed Host `workspaceRegistry.archiveSession(sessionId, { stopActivity: true })` and verifies durable `archivedSessionIds` membership before reporting `archived`. It requests cancellation of active work, retains history, and does not claim every worker has exited or delete workspace files.
+- Simulated-host coverage for confirmation refusal, missing/unsafe targets, archive-stop request and evidence, registry absence, failure isolation and cleanup.
+
+### Changed
+
+- The preset autopilot now declares `agentAutomation` in its Cordis `inject`. The standalone `dsh-agent-automation` v0.5.0 plugin provides that capability; its absence leaves the autopilot row pending instead of silently degrading.
+- Controller declares `dsh-agent-automation: "^0.5.0"` as a non-optional `peerDependencies` entry. Automation is no longer vendored, exported by `./automation`, or nested in `cordis.patch.yml`. Install the two separately published tarballs into the same profile, automation first.
+- Persona and bilingual documentation clarify the required peer contract, standalone profile-wide automation tools, best-effort child report wakeups, exact termination gates and validation limits. Package version advances to 1.5.0.
+
+### Security and limitations
+
+- `session_terminate` is not enabled by standing low-risk automation authorization. A conditional instruction, watcher or child report cannot authorize terminating a named target without explicit user confirmation.
+- Real model-backed report wakeups and termination against a real Host workspace are not verified by offline tests. Disposable-profile runtime composition is recorded in `docs/REAL-HOST-VERIFICATION.md`; production acceptance still requires the staged checklist.
+- Upgrading from v1.4.0: do not keep its embedded automation active beside standalone automation v0.5.0. Replace the Controller bundle using the plugin manager and retain one profile-wide automation bundle.
 ## [1.4.0] - 2027-01-01
 
 Second public release: bundled event-condition automation.

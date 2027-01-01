@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Project Session Autopilot",
-    "description": "Preset-scoped runtime for Project Session Controller. Provides project-scoped session discovery, dispatch and creation tools, and best-effort child-turn reporting. Reports forward the child's last non-empty assistant text to the Controller and may start another model turn; tracking is in memory and delivery is not guaranteed."
+    "description": "Preset-scoped runtime for Project Session Controller. Provides project-scoped discovery, creation, dispatch and the confirmation-gated session_terminate tool, plus best-effort child-turn reporting. Termination archives one exact confirmed project session and requests its activity to stop while retaining history. Requires the separate dsh-agent-automation peer capability; reports may start another model turn and are not delivery guarantees or acceptance."
   }
 }

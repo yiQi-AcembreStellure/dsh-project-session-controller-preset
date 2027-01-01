@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Project Session Controller",
-    "description": "An agent preset for DeepSeek Harness that keeps project work on one session ledger. The Controller can discover ordinary sessions in its authorized workspaces, create a new accountable session or dispatch to an existing one, and receive an automatic report when a tracked child finishes a turn. The report contains the child's last non-empty assistant text, which is forwarded through the host messaging channel and may start another model turn, consuming tokens. Tracking is in memory and best-effort; reports are not delivery guarantees or acceptance. High-risk actions still require your confirmation."
+    "description": "An agent preset for DeepSeek Harness that keeps project work on one session ledger. The Controller can discover ordinary sessions in its authorized workspace, create a new accountable session, dispatch directives and receive automatic best-effort reports from tracked children. Version 1.5.0 can also stop and archive one exact project session only after target-specific user confirmation; termination requests stop activity, retains history and never follows from standing low-risk automation authorization. Reports forward the child's last non-empty assistant text and may start another model turn, consuming tokens. Tracking is in memory; reports are not delivery guarantees or acceptance."
   }
 }

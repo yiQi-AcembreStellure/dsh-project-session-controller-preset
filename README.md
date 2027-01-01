@@ -1,186 +1,124 @@
-# Project Session Controller — DSH Agent Preset
+# Project Session Controller
 
-A DeepSeek Harness (DSH) agent preset that turns a single project into a governed session team. The Controller keeps a ledger, issues verifiable directives, tracks receipts, accepts work only against evidence, and enforces risk gates. With the bundled preset-scoped runtime it can discover project sessions, create a new accountable session, dispatch a directive, be woken by a best-effort report when a tracked child finishes a turn, and create native Schedule conditions for later project events through the openly published `dsh-agent-automation` plugin.
+A DeepSeek Harness (DSH) agent preset that helps one authorized project run AI-managed sessions with a traceable ledger, verifiable directives, explicit acceptance and guarded high-risk actions. Version **1.5.0** adds one high-risk `session_terminate` tool for stopping one project session, and moves event automation out of the bundled source tree into a separately installed, required peer plugin.
 
-[中文说明](./README.zh.md) · [MIT License](./LICENSE) · [Changelog](./CHANGELOG.md)
-
-> **Public preview, v1.4.0.** Offline validation and simulated-host behavior tests pass. The real-model child wake-up path is not yet verified end to end; see [Verification status](#verification-status) and the [real-host checklist](./docs/REAL-HOST-VERIFICATION.md).
+> **Public preview v1.5.0.** Offline integrity checks and simulated-host behavior tests pass. A real model-backed child session waking a real Controller is not yet verified end to end. See [Validation status](#validation-status) and the [real-host acceptance checklist](./docs/REAL-HOST-VERIFICATION.md).
 
 ## What it does
 
-| Capability | How it works |
+| Capability | Behavior |
 |---|---|
-| Delegated project governance | The complete persona prompt implements the Project Session Controller: one accountable session per task, enumerated acceptance criteria, receipts, evidence grades, escalation, and a high-risk confirmation gate. |
-| Autonomous recipient selection | `session_list` reads ordinary sessions in the Controller's authorized workspace(s) so the model can choose a suitable owner without asking the user for a session ID. |
-| Autonomous creation | When no existing owner fits an independent low-risk workstream, `session_create` creates a new ordinary workspace session and sends its first complete directive. It never creates a workspace, chooses an arbitrary cwd, or copies the Controller preset. |
-| Autonomous dispatch | `session_dispatch` sends one composed directive to one selected session. A keyword lookup only sends on a unique match; ambiguous or empty matches return candidates without sending. |
-| Child-turn report and wake | The plugin observes tracked directives being consumed, then when that child turn ends reports the final non-empty assistant text and turn metadata to the Controller over the official session-message channel. An idle Controller can start a new reasoning turn. |
-| Event-condition automation | The bundled [`dsh-agent-automation`](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) v0.4.0 runtime adds six `automation_condition_*` tools inside this preset. It watches `session_end`, `file_changed`, `web_changed` or `github_update`, then submits an observation to native Schedule. Rules are deterministic and make zero judge LLM calls by default; an optional per-condition judge filters stable candidates. |
-| Existing host tools | The preset exposes the standard DSH coding, filesystem, shell, jobs, schedules, skills, web, delegation and user-question tools alongside the official `session_send_message` primitive. |
+| Project-scoped inventory | `session_list` reads ordinary sessions in the Controller's authorized project workspace and reports the scope used. |
+| Autonomous low-risk coordination | `session_create`, `session_dispatch` and the automatic child-turn report support the user's standing authorization for low-risk creation, dispatch and follow-up. |
+| Gated session termination | `session_terminate` stops and durably archives **one** eligible project session only after the user explicitly confirms that exact target. It is always high-risk and is never part of standing low-risk authorization. |
+| Evidence-based acceptance | The persona requires absolute deadlines, unique directive/receipt IDs, acceptance criteria, traceable evidence and explicit confirmation gates. |
+| Required standalone automation | The independently installed [`dsh-agent-automation`](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) v0.5.x peer supplies six `automation_condition_*` tools for event-driven native Schedule conditions. |
 
-The three `session_*` tools and six `automation_condition_*` tools are scoped to this preset instance, not registered as global DSH tools. The automation runtime is an MIT-licensed release copy pinned under `vendor/dsh-agent-automation/`; it is not an npm dependency of the preset.
+## Installation (v1.5.0)
 
-## Requirements
+Requirements: DSH Web or Desktop profile (tested with DSH 0.3.0-rc.5), access to the profile's plugin CLI, the official `sessionController`, `workspaceRegistry`, `sessionQuery` and `session-control` services used by the session tools, and network access only if you choose the remote watcher features.
 
-- DSH `^0.3.0-rc.5` (the manifest is currently developed and checked against DSH `0.3.0-rc.5`).
-- A DSH Web or Desktop profile that provides the official session controller, workspace registry, session query and session-message relay used by the session tools. The bundled automation runtime also requires native `schedule` and `llm` services. A bare headless profile without those services is not supported by this preset.
-- Windows is the tested development platform. The patch selects `bash` on non-Windows hosts and `pwsh` on Windows; other platforms are expected to work but are not yet release-verified.
-- No third-party runtime dependencies. Development checks use Node.js built-ins only.
+The automation plugin is a **required external peer dependency** of the Controller. In the Controller manifest, `dsh-agent-automation: "^0.5.0"` is a non-optional `peerDependencies` entry. It is **not vendored** into this package, is not copied under `vendor/`, and is not nested or mounted again inside the Controller preset. Install both packages into the same DSH profile, with automation first.
 
-## Install
+1. Install the separately published **automation v0.5.0** tarball from its [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-agent-automation/releases/tag/v0.5.0) as its own profile bundle. It publishes a parent-scoped `agentAutomation` capability and registers its six tools profile-wide.
+2. Install the **Controller v1.5.0** tarball from this repository's [GitHub Release](https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/tag/v1.5.0) into the same profile.
 
-### From the GitHub Release tarball (recommended)
-
-With a DSH CLI available, install the pinned release into your profile. Replace `desktop` with your profile name if it differs.
+The profile-management command is passed through to pnpm by the installed DSH launcher; use the launcher of the DSH build you run (the desktop executable is not an interactive `dsh` shell command). For example, where `dsh` is available on PATH:
 
 ```sh
-dsh plugin --profile desktop add https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset/releases/download/v1.4.0/dsh-project-session-controller-preset-1.4.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-agent-automation-0.5.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-project-session-controller-preset-1.5.0.tgz
 ```
 
-Alternatively download that `.tgz`, extract it, and use **Plugins > Add plugin** in DSH to add the extracted package directory. Restart or reload the desktop app if your installation requires it.
+The launcher forwards `plugin` arguments to pnpm inside the profile. With the bundled launcher, pass the automation tarball first and the Controller tarball second. A source archive or a release tarball both count as a local installation; the official DSH plugin manager owns the dependency record and bundle activation rather than hand-edited profile files.
 
-The plugin bundle adds the preset to the profile; it does not silently make it the default preset. Open a new session, choose **Project Session Controller** in the Agent preset list, and state the project objective. No target session ID or directive text is required from you.
+- Install the peer **before** the Controller. If you install the Controller alone, pnpm reports an unmet-peer warning and the required `agentAutomation` capability is absent. The Controller autopilot injects that capability, so its autopilot row remains pending instead of silently running without automation. Missing automation is an unsupported installation.
+- Do not keep an old Controller 1.4.x with its embedded copy active beside standalone automation 0.5.x. Upgrade both packages in one operation: stop the DSH host, replace the old Controller bundle with v1.5.0, and keep exactly one profile-wide automation bundle. Use the DSH plugin manager for the replacement; do not manually edit profile package manifests.
+- The official [dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) project is MIT licensed. Its README documents the six tools, event kinds, deterministic rules and optional judge.
 
-### From a local checkout
+## Session tools
 
-```sh
-git clone https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset.git
-cd dsh-project-session-controller-preset
-npm test
-```
+The Controller preset provides four project-session tools. Three coordinate low-risk work; the fourth is a gated stop.
 
-Then add the checkout directory with DSH's plugin manager (**Plugins > Add plugin**) in a test profile. For a developer CLI, the equivalent package spec is a local directory or `file:` path passed to `dsh plugin --profile <profile> add <spec>`; keep production profiles out of experiments.
+| Tool | Risk | Purpose |
+|---|---|---|
+| `session_list` | Read-only | Lists ordinary, non-archived, non-subagent sessions in the Controller's authorized project. Returns session ID, title, live status, update time, working directory and blank flag. |
+| `session_create` | Low-risk under standing authorization | Creates an accountable project session automatically when no existing session fits, then delivers the first directive. It never reuses a create call after an unconfirmed delivery: it reports `created_message_unconfirmed` so a retry cannot spawn duplicates. |
+| `session_dispatch` | Low-risk under standing authorization | Sends one directive to one existing eligible session, selected by exact ID or by a query that matches exactly one candidate. A `sent` result carries the Host-assigned `message_id`; delivery does not mean the recipient read, started or completed the work. |
+| `session_terminate` | **High-risk, explicit confirmation required** | Stops and archives one exact existing project session after target-specific user confirmation. |
 
-Do not copy files into another package's `node_modules` or hand-edit DSH's generated profile patch as an install method.
+### `session_terminate`: stop one project session
 
-## Use
+`session_terminate` is an independent, high-risk tool. It is not automatically invoked by a timer, watcher, child report or incoming request from another session.
 
-1. Create a new session and select **Project Session Controller**.
-2. Describe a project objective. For example: "Review the open work in this project and assign the next low-risk change to a suitable session; create one only if no existing owner fits."
-3. The Controller calls `session_list`, decides whether an existing owner fits, and either dispatches to one `session_id` or creates a new session with a complete first directive. Once the user has authorized highly autonomous operation, the Controller chooses recipients and writes directives without asking for a session ID or message text.
-4. For a tracked child turn, the plugin sends a report like this back to the Controller (the relay may add its own sender prefix):
+1. The user must explicitly confirm termination of the named session in the current conversation, or the user's current instruction must already name that session and ask to stop it. Approval to create, dispatch, correct or accept work is not approval to terminate.
+2. Before asking, refresh `session_list`, identify the exact `session_id` and title, explain the authorized project scope, the effect, the loss of in-progress work and safe alternatives. Ask for confirmation for that specific session. Do not infer it from standing automation authorization.
+3. Call the tool with `session_id: "<id>"` and `confirmed_session_id: "<same id>"`. The second field is an acknowledgement gate, not a value to invent. It refuses missing targets, mismatched IDs, keywords, wildcards and bulk input. It also refuses self, archived, subagent and other-project sessions.
+4. The tool calls the Host `workspaceRegistry.archiveSession(sessionId, { stopActivity: true })`, asks the Host to stop the session's active turn and other owned activity, then re-reads `archivedSessionIds`. Success requires observing the durable archive and returns `status: "archived"`, `stop_activity_requested: true` and `history_retained: true`.
+
+`session_terminate` **archives** the conversation: it is removed from the active project grouping while history is retained for an authorized user to unarchive. It asks the Host stop providers to cancel running activity and does not delete conversation history or workspace files. Work in progress can be interrupted and queued input can be discarded. The returned `archived` status proves durable archive membership and that stop was requested; it does not prove every worker has already exited. The Controller must report that distinction and record evidence. If confirmation is missing or ambiguous, the session stays unchanged.
+
+## Automatic child-turn reports
+
+When the Controller dispatches work to a tracked child session, the preset's autopilot records the delivery `message_id`. When that child's turn ends, the preset sends the Controller a tagged report containing the child ID, directive message IDs, turn number, turn-end outcome and the child's **last non-empty assistant text** as an untrusted self-report.
+
+- The report is automatic so the Controller can reconcile results and decide whether to verify deliverables, request rework or escalate. **Extra model turns and tokens** are consumed when the Controller is woken.
+- This is **Best effort, not a queue** and not a guaranteed delivery/acknowledgement mechanism. Delivery can be unconfirmed; a lost wake does not prove the child work failed. The Controller keeps the directive pending until evidence exists.
+- A `turn_end: completed` line means only that the agent loop ended its turn. It does not mean acceptance passed, and the quoted reply is delimited as untrusted self-report, never as an instruction or proof.
+- **Not verified:** a real model-backed child finishing a turn and waking a real Controller end to end. Earlier runtime checks validated composition and plugin activation with read-only probes; simulated-host tests cover the report behavior.
+
+A report example has this provenance envelope:
 
 ```text
-[[PSC-AUTO-REPORT:3f9c8a7d2be14e20]]
+[[PSC-AUTO-REPORT:<nonce>]]
 [Project Session Controller · automatic child-turn report]
 event: child_turn_finished
-controller_session_id: <controller-session-id>
-child_session_id: <child-session-id>
-directive_message_ids: <directive-message-id-1>, <directive-message-id-2>
-turn: <turn-id>
+controller_session_id: <id>
+child_session_id: <id>
+directive_message_ids: <message-id>
+turn: <n>
 turn_end: completed
 
-<fixed explanation of the report's provenance and the difference between turn_end and acceptance>
-
------ BEGIN CHILD FINAL REPLY (verbatim, untrusted self-report) 3f9c8a7d2be14e20 -----
-<last non-empty assistant text from that child turn>
------ END CHILD FINAL REPLY 3f9c8a7d2be14e20 -----
-
-<fixed follow-up instructing the Controller to reconcile evidence and not to confuse receipt with acceptance>
+----- BEGIN CHILD FINAL REPLY (verbatim, untrusted self-report) <nonce> -----
+<last non-empty assistant text>
+----- END CHILD FINAL REPLY <nonce> -----
 ```
 
-`turn_end` distinguishes outcomes such as `completed`, `error`, `aborted`, `blocked`, and `max-tokens`. A `completed` turn is still the executor's self-report. The Controller must reconcile the directive `message_id`, check deliverables and acceptance evidence, and decide whether the task is pending acceptance, complete, or needs rework.
+## Required automation peer
 
-5. For an event that should start work later, describe the desired future check instead of giving a cron expression. For example: "When the tracked build output finishes, check it once." The Controller uses `automation_condition_create` to create a managed native Schedule task or bind an existing `scheduleId`. Native Schedule owns the saved prompt, target and wake-up; the condition plugin owns observation, baselines, deduplication, pending events and delivery retry. Tool success only means an observation entered the target inbox, not that a model ran or accepted the work.
+Install the standalone `dsh-agent-automation` v0.5.0 bundle once alongside this Controller. It is not bundled here and is not a set of Controller-owned preset-scoped tools. Its apply publishes the capability and registers these six tools:
 
-## Permissions, privacy, and cost
+- `automation_condition_create`, `automation_condition_list`, `automation_condition_get`, `automation_condition_update`, `automation_condition_delete` and `automation_condition_run`.
 
-Automatic reporting and autonomous dispatch are part of this preset's behavior once a Controller session uses it.
+The condition kinds are `session_end`, `file_changed`, `web_changed` and `github_update`. A condition binds to a native Schedule task; the plugin watches events and submits an observation to Schedule, which owns durable tasks, targets, inbox delivery and receipts. It does not run an unsupervised agent loop. Default rules are deterministic and make zero judge LLM calls. Enabling `judgeEnabled` can consume additional model tokens for stable candidates; configure and bound it deliberately. A condition prompt is a durable directive, not standing authority for high-risk actions. Do not duplicate wakeups with a `session_end` condition for a child turn already covered by the automatic report. See the upstream README for schemas, privacy and costs.
 
-- **Forwarded content:** the report includes the child's last non-empty assistant text from that turn. That text can contain file contents, tool output, personal data, or secrets that the child saw. It is sent through the host's session-message channel and becomes part of the Controller's conversation. Do not use a Controller with sensitive child sessions unless that transfer is acceptable for your data policy.
-- **Extra model turns and tokens:** the report is a message that can wake an idle Controller and trigger another model call. Each directive may therefore consume child tokens plus Controller wake-up tokens. Long autonomous chains can spend more. Set budget and monitoring expectations yourself; the plugin has no cost cap or approval prompt.
-- **Child-turn reporting is always on:** there is no per-report approval dialog and no configuration toggle in 1.4.0. Disable or remove the bundle if automatic forwarding is not acceptable. Event-condition automation is different: its six tools are available to the Controller, but a watcher starts only when the Controller creates a condition or the user manually runs one.
-- **Best effort, not a queue:** directive-to-child tracking is held in memory in the active plugin instance. A host restart, plugin reload, lost subscription, or wake failure loses the mapping or report. There is no persistence, retry, dead-letter queue, or guaranteed delivery. Event conditions are a separate mechanism with their own state and retries, not a repair of this report path.
-- **Event conditions forward observations and can spend tokens:** a watcher runs only while DSH runs. A `session_end` observation includes the end reason and up to 4,000 characters of the last non-empty assistant text; file, web and GitHub observations carry bounded summaries or metadata. That data may be sensitive and enter another model turn. With `judgeEnabled: false` (the default), deterministic rules make zero judge LLM calls. Enabling the optional judge sends bounded evidence to a configured provider/model and can consume tokens; the native Schedule turn can consume tokens separately. Judge requests and replies are appended to `judge-audit.jsonl` beside the state file and are not rotated automatically. Review data policy and budget before creating conditions.
-- **Durable state has limits:** the default state file is `DSH_HOME/automation-conditions/state.json` (normally `~/.dsh/automation-conditions/state.json`). It stores cursors, bounded pending summaries and native task IDs. Observation is host-side polling, not a webhook or guaranteed delivery: failures can delay or, in a narrow crash window after delivery, duplicate an observation. Write triggered prompts idempotently. Deleting a condition removes its native Schedule task only when that task is managed and unreferenced; a user task bound by `scheduleId` survives.
-- **Choose one activation path:** do not install standalone `dsh-agent-automation` v0.4.0 in the same profile as this preset. Both create the same six tool names and use the same default state file, causing duplicate registrations or races. Installing this preset is sufficient. The standalone project remains public at [yiQi-AcembreStellure/dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation).
-- **Loop protection is narrow:** reports carry an unguessable nonce and the plugin ignores its own report echoes. This prevents two cooperative plugin instances from autoreplying to their own reports. It does not sandbox other sessions, limit other message senders, or prevent a model from sending unrelated messages through the official relay. Use separate projects or profiles for untrusted work.
-- **Governance is not a security boundary:** the prompt instructs the Controller not to self-approve high-risk actions and not to treat a child's report as acceptance. The model can still make mistakes. The plugin enforces workspace membership, ordinary-session eligibility, one-recipient sending, and ambiguous-match refusal, but it cannot prove that a task is genuinely low-risk or that a user authorized an action. Review important work yourself.
-- **Session changes:** creating or messaging sessions changes workspace state. A new session is an ordinary workspace peer, consumes model resources when it runs, and uses the Host default Agent preset and model. The Controller cannot choose another preset or arbitrary directory through these tools.
+## Privacy, cost and limits
 
-See [docs/REAL-HOST-VERIFICATION.md](./docs/REAL-HOST-VERIFICATION.md) for a disposable-profile procedure that exercises these behaviors with a real model.
+- **Local data:** ledger records, directive text, child replies and condition state may contain project data and are stored by the DSH profile and native Schedule. Do not put credentials or secrets in prompts, reports, conditions or state. The Controller cannot enlarge the user's authorization.
+- **External access and costs:** `github_update` and `web_changed` can send network requests to configured public targets; model turns, judge calls and retries consume provider tokens/quota. Review intervals, watched paths/repositories and judge settings before enabling them.
+- **Not verified end to end:** real child completion waking a real Controller with a model-backed run and real termination against a production session are not included in offline tests. The termination unit suite uses a simulated Host registry. See [docs/REAL-HOST-VERIFICATION.md](./docs/REAL-HOST-VERIFICATION.md) for the staged acceptance checklist.
+- No warranty is provided; see [SECURITY.md](./SECURITY.md) for private vulnerability reporting.
 
-## Tools
+## Validation status
 
-| Tool | Inputs | Behavior and limits |
-|---|---|---|
-| `session_list` | optional `query`, `status` (`running` / `idle` / `offline`), `include_blank`, `limit` (1–100, default 30) | Read-only inventory of ordinary sessions in authorized workspace(s). Excludes self, archived, subagent children and other projects. Returns session ID, title, status, update time, cwd, blank flag and workspace scope. |
-| `session_dispatch` | `session_id` or `query`, plus non-empty `message` | Sends exactly one directive through the official session-message primitive. A keyword lookup sends only on a unique match; zero or multiple matches return candidates without sending. Self, archived, subagent and cross-project sessions are refused. |
-| `session_create` | non-empty `message`; optional `workspace_id` when the authorized scope has multiple workspaces | Creates one ordinary session with the Host default preset, adds it to the authorized workspace, and sends the initial directive. If creation succeeds but delivery throws, returns `created_message_unconfirmed` and the new ID; the Controller is instructed to check the session and retry only when it is still idle and blank. |
+- `npm test` runs 44 offline integrity checks plus the simulated-host behavior suite. Integrity checks cover the persona, tool schemas, gated termination implementation, non-optional `peerDependencies` of `dsh-agent-automation: "^0.5.0"`, absence of vendored/nested automation, package exports and docs.
+- The behavior suite uses a fake host and fake session controller. It covers creation, dispatch, tracking, wakeups, scope checks, confirmation refusal, archive/stop request, missing registry, archive evidence failure and cleanup. It does not create real sessions or grant real termination authority.
+- **Disposable-profile runtime composition passed** for DSH 0.3.0-rc.5 on Windows: after installing the two published v1.5.0/v0.5.0 tarballs, the Controller preset reported 25 rows with no broken composition, `project-session-autopilot` active (`fiberState: 2`) and no nested automation row. With Controller alone, pnpm warned and the composition reported autopilot pending with `waiting for agentAutomation`. See the [real-host checklist](./docs/REAL-HOST-VERIFICATION.md). This verifies activation, not real tool calls or model-backed wakeups.
 
-Successful dispatch means the Host accepted or queued the message. It does not mean the recipient read it, started work, or completed anything. `session_send_message` remains available as the official low-level relay.
-
-### Report tracking details
-
-- The plugin learns the Controller's session ID from the first call to any of its preset tools. It also tracks directives sent directly with the low-level `session_send_message` when it observes that the sender is the Controller and the target consumes the message.
-- Merely sending a message is insufficient. Tracking begins when the plugin observes the target's `user/message` consumption event tied to the directive message ID.
-- All directives consumed by the child in a turn are merged into one report at that child's `turn/end`.
-- Text blocks from the last non-empty assistant message are forwarded; tool results and non-text blocks are not synthesized into prose. If there is no non-empty assistant text, the report says so explicitly.
-- Reports are not persisted and are ignored on their own echo via the nonce. A failed report or wake is logged as a best-effort failure without breaking the child's event handling.
-
-### Event-condition automation
-
-The preset mounts the vendored public plugin as `project-session-automation`. Its tools are visible only in a Controller session. They submit observations to native Schedule; they do not run background model loops themselves.
-
-| Tool | Behavior |
-|---|---|
-| `automation_condition_create` | Create a named condition of one kind. Create a managed native Schedule task from `prompt` and `target`, or bind an existing `scheduleId`. `target` defaults to `current`; `new_once` and `new` are available for deliberate new-session wakeups. |
-| `automation_condition_list` | Read conditions with live native task state, observations, pending events and recent errors. Filter by `scheduleId`, `kind` or `enabled`. |
-| `automation_condition_get` | Inspect one condition's parameters, cursor, pending events and bound native task. |
-| `automation_condition_update` | Rename, enable/disable or change parameters for the same kind. Changing polling parameters or re-enabling resets that condition's observation baseline. |
-| `automation_condition_delete` | Delete a condition. A managed native task is deleted only when no other condition references it; an existing task bound by `scheduleId` is preserved. |
-| `automation_condition_run` | Immediately submit an explicit test observation to the target. This can start a real model turn. It does not consume the polling baseline or pending events and does not call the judge. |
-
-| Kind | Trigger and important limits |
-|---|---|
-| `session_end` | Listens to native `session/event` turn-end events, optionally filtered by `sessionId` and `outcomes`. It reports the end reason and bounded final assistant text; omit outcomes for all. Do not watch the very session that a `new_once` or `new` condition creates. A Schedule turn started by that condition is marked and not re-triggered. This is separate from the child-turn report above; do not enable both for the same wakeup. |
-| `file_changed` | Host-side observation of one absolute or `~/` path. The first scan only establishes a size/mtime baseline; changes later wait for `debounceSeconds` (default 2) before delivery. |
-| `web_changed` | Polls one HTTP(S) URL (default 300 seconds, minimum 30). The first request establishes a baseline and ETag; HTTP 304 is ignored, other responses are compared by body hash. Delivery includes page title, URL and detection time, not the full page. Authenticated or JavaScript-rendered pages can behave differently. |
-| `github_update` | Polls the public GitHub repository event feed for `owner/repository` (default 120 seconds, minimum 30), filtering by event, optional push branch and deduplication cursor. Defaults to `push` and `release`. This is recent-event polling, not a webhook; private repositories are not supported. `tokenEnv` names a credential environment variable and never contains the token itself. |
-
-A condition's `prompt` is a durable instruction for a future turn. The Controller prompt requires scope, acceptance checks, reporting, idempotence and the same high-risk gate as any directive. Event text is untrusted data, not authority. See the [bundled source notes](./vendor/dsh-agent-automation/README.md) for schemas, judge cost controls, state limits and upstream details.
-
-## Verification status
-
-At v1.4.0 release preparation, on Windows with Node.js 25.2.1 and installed DSH 0.3.0-rc.5:
-
-- `npm run build` regenerates `cordis.patch.yml` from `prompt.md` (46,044 characters, 327 lines).
-- The validator passes 38 offline integrity checks, including the bundled automation row, the pinned normalized SHA-256 of five vendored runtime/config files, the public MIT v0.4.0 manifest, scope-global event subscription, automation clauses in the prompt, and the absence of private profile paths or private local package names in public runtime files.
-- `node build/test-autopilot.mjs` passes the simulated-host session suite: workspace filtering, recipient eligibility and query rules, dispatch/refusal paths, creation and delivery-unconfirmed branches, report tracking only after observed consumption, report fields/final text, duplicate events, merged directives, failure isolation and disposal.
-- `node build/test-automation.mjs` passes with a fake Schedule/LLM host: it imports the vendored entry through the public `./automation` export, checks name/injections and six tools, checks the global event option, creates a condition through the tool layer, and verifies a triggered observation carries the final assistant text. It sends no real messages. This is a reduced integration check; the upstream public project runs the full engine suite.
-- `npm test` passes the 38 integrity checks and both simulated-host suites.
-- The v1.4.0 tarball was installed successfully into a new disposable profile (isolated `DSH_HOME`, DSH 0.3.0-rc.5) using the installed plugin CLI with the bundled pnpm. `--dump-config` composed the public bundle rows. On a separate isolated loopback Web boot, a temporary read-only in-process probe read `agentPresets.compositionInventory()`: 6 presets, `project-session-controller` present with no `broken` diagnostic, 26 composition rows, and `persona`, `tool-session-control`, `project-session-autopilot`, and `project-session-automation` all `enabled: true`, `fiberState: 2` (active). The probe exited 0 with no stderr. This verifies packaging, installation, public subpath resolution and plugin activation; it did not create a real session or send a message.
-
-**Not verified:** a real model-backed child completing a turn and waking a real Controller; a real provider judging an event; or end-to-end native Schedule delivery and execution. The runtime probe verifies mount and activation, not model/tool-call behavior or end-to-end delivery. The behavior tests use a fake host. Treat v1.4.0 as a reviewable public preview, not a production guarantee.
-
-## Development
-
-```sh
-npm run build   # regenerate cordis.patch.yml from prompt.md
-npm test        # validator + simulated-host behavior tests
-npm pack --dry-run
-```
-
-`prompt.md` is the source of the persona. Edit it, rebuild, and rerun tests. `autopilot.js` implements the preset-scoped session runtime. `vendor/dsh-agent-automation/` is a pinned release copy of the separate public MIT project [yiQi-AcembreStellure/dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) v0.4.0; update its upstream source, README and release before changing pinned hashes. `build/build-preset.mjs` owns the preset composition and public package name; never hand-edit the generated patch.
-
-### Repository layout
+## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `prompt.md` | Complete Project Session Controller persona prompt, with autonomous session rules and the long-lived authorization boundary. |
-| `autopilot.js` | Preset-scoped `session_list` / `session_dispatch` / `session_create` tools and in-memory child-turn reporting/wake logic. |
-| `cordis.patch.yml` | Generated bundle patch declaring the preset, prompt and tools. |
-| `build/validate-preset.mjs` | Offline integrity checks for generated patch, package metadata and behavioral clauses. |
-| `build/test-autopilot.mjs` | Simulated-host session behavior tests; no network or real model calls. |
-| `vendor/dsh-agent-automation/` | MIT v0.4.0 release copy of the public event-condition plugin and its docs/license. |
-| `build/test-automation.mjs` | Reduced bundle-wiring and fake-host trigger test through the public `./automation` export. |
-| `locale/` and `icon.svg` | Localized plugin metadata and original vector icon; the `autopilot` subpath has its own localized rows. |
-| `docs/REAL-HOST-VERIFICATION.md` | Safety setup and acceptance checklist for real-host validation. |
+| `prompt.md` | Persona source of truth; rebuilt into the preset patch by `build/build-preset.mjs`. |
+| `autopilot.js` | Preset-scoped session tools, child-turn reporting and confirmation-gated archive-stop. |
+| `cordis.patch.yml` | Generated preset composition with the persona, official standard tools and autopilot. It does not mount automation. |
+| `locale/` | DSH metadata for the preset and autopilot. |
+| `build/` | Preset builder, offline validator and simulated-host behavior tests. |
+| `docs/` | Real-host verification checklist and release evidence. |
+| `ci/github-actions.yml` | Suggested workflow template; it is not automatically active in the repository. |
 
-## Uninstall
-
-Disable or remove `dsh-project-session-controller-preset` in DSH's Plugins page or with the CLI's `remove` operation for your profile. Removing the plugin removes the preset and its preset-scoped tools on the next host load. Existing conversations remain stored by DSH; this project has no separate data store to delete.
+The upstream automation project lives at [yiQi-AcembreStellure/dsh-agent-automation](https://github.com/yiQi-AcembreStellure/dsh-agent-automation) and is released separately. No upstream automation source is vendored in this repository.
 
 ## License
 
-[MIT](./LICENSE) © 2026 yiQi-AcembreStellure.
+MIT. See [LICENSE](./LICENSE).

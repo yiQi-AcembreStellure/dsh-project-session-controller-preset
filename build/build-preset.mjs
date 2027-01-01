@@ -21,10 +21,12 @@ const head = `# project-session-controller-preset bundle patch: declares the
 # rendered as the prompt; runtime context (time, working directory) is still provided.
 # The toolset is the standard coding/delegation toolset plus session_list,
 # session_dispatch and session_create (autopilot.js), which give the Controller
-# project-scoped discovery, autonomous directive delivery, and creation of a new
-# accountable project session when no existing owner fits.
+# project-scoped discovery, autonomous directive delivery, creation of a new
+# accountable project session when no existing owner fits, and confirmed archive-stop.
 # The shipped session_send_message remains the low-level delivery primitive.
-# Event-driven condition tools are mounted from the vendored dsh-agent-automation source.
+# Event-driven condition tools come from the separately installed, REQUIRED
+# non-optional peer plugin dsh-agent-automation. It is activated as its own
+# profile bundle (not vendored here and not nested/mounted inside this preset).
 - insert:
     - id: preset-project-session-controller
       name: '@deepseek-ai/dsh-agent-preset'
@@ -123,9 +125,6 @@ const tail = `              complete: true
             name: '@deepseek-ai/dsh-tool-session-control'
           - id: project-session-autopilot
             name: 'dsh-project-session-controller-preset/autopilot'
-          - id: project-session-automation
-            name: 'dsh-project-session-controller-preset/automation'
-            config: {}
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo

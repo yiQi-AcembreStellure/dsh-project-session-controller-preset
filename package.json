@@ -1,7 +1,7 @@
 {
   "name": "dsh-project-session-controller-preset",
-  "version": "1.4.0",
-  "description": "DeepSeek Harness agent preset for single-project session governance: project-scoped discovery, autonomous session creation and directive dispatch, evidence-based acceptance, automatic child-turn reports, and bundled event-condition automation through native Schedule.",
+  "version": "1.5.0",
+  "description": "DeepSeek Harness agent preset for single-project session governance: project-scoped discovery, autonomous session creation and directive dispatch, explicitly confirmed archive-stop of project sessions, evidence-based acceptance, automatic child-turn reports, and required external event-condition automation through native Schedule.",
   "license": "MIT",
   "author": "yiQi-AcembreStellure",
   "homepage": "https://github.com/yiQi-AcembreStellure/dsh-project-session-controller-preset#readme",
@@ -31,8 +31,7 @@
     "./autopilot/icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
-    "./package.json": "./package.json",
-    "./automation": "./vendor/dsh-agent-automation/index.js"
+    "./package.json": "./package.json"
   },
   "files": [
     "autopilot.js",
@@ -47,16 +46,18 @@
     "locale",
     "icon.svg",
     "CONTRIBUTING.md",
-    "SECURITY.md",
-    "vendor"
+    "SECURITY.md"
   ],
   "scripts": {
     "build": "node build/build-preset.mjs",
-    "test": "node build/validate-preset.mjs && node build/test-autopilot.mjs && node build/test-automation.mjs"
+    "test": "node build/validate-preset.mjs && node build/test-autopilot.mjs"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "peerDependencies": {
+    "dsh-agent-automation": "^0.5.0"
   }
 }

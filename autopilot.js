@@ -59,7 +59,10 @@ function formatChildTurnReport(input) {
 }
 
 export const name = 'project-session-controller-autopilot'
-export const inject = ['tools', 'sessionController', 'workspaceRegistry']
+// agentAutomation is the required parent-scoped capability exported by the
+// separately installed dsh-agent-automation peer. Without it this preset's
+// autopilot stays pending rather than silently running without automation.
+export const inject = ['tools', 'sessionController', 'workspaceRegistry', 'agentAutomation']
 
 function normCwd(value) {
   if (!value) return null
@@ -421,11 +424,57 @@ export function apply(ctx) {
         }
       },
     })
+    const offTerminate = ctx.tools.register({
+      name: 'session_terminate',
+      description: 'HIGH-RISK session control. Stop and archive ONE existing ordinary DSH session in your authorized project workspace. Call this only after the user explicitly confirms termination of this exact session in the current conversation (or the user current instruction already names the target and asks you to stop it). Before asking, refresh session_list and state the target session_id, title, project scope, what will happen, impact and alternatives. This tool requires the exact session_id twice: session_id names the target, and confirmed_session_id must repeat the same ID as an acknowledgement that the user confirmed it. Never invent or fill confirmed_session_id without that confirmation. It uses the Host workspace registry archiveSession(sessionId, { stopActivity: true }): the session is durably archived (removed from the active project grouping; history is retained and an authorized user can unarchive it) and the Host stop providers are asked to cancel its active turn and other owned running activity. It does not delete the session history or workspace files. Queued input may be discarded and work in progress may be interrupted. Only one target is accepted; no query, wildcard, self, already archived, subagent or other-project session. Result archived means the durable archive was observed and stop was requested, not that every worker has already exited; report progress and evidence truthfully.',
+      parameters: {
+        session_id: { type: 'string', required: true, description: 'Exact target session ID verified from session_list. Only one existing ordinary session in your authorized project workspace.' },
+        confirmed_session_id: { type: 'string', required: true, description: 'Must exactly equal session_id. Pass it only after the user explicitly confirmed terminating that specific session; this is the high-risk confirmation gate, not a formality.' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            status: { type: 'string', enum: ['archived'] },
+            session_id: { type: 'string' },
+            title: { type: 'string' },
+            stop_activity_requested: { type: 'boolean' },
+            history_retained: { type: 'boolean' },
+          },
+          required: ['status', 'session_id', 'title', 'stop_activity_requested', 'history_retained'],
+          additionalProperties: false,
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      host: 'independent',
+      async execute(args, exec) {
+        rememberCaller(exec)
+        const sid = typeof args.session_id === 'string' ? args.session_id.trim() : ''
+        const confirmed = typeof args.confirmed_session_id === 'string' ? args.confirmed_session_id.trim() : ''
+        if (!sid) throw new Error('SESSION_TERMINATE_TARGET_REQUIRED: provide one exact session_id from session_list. This tool never selects or terminates by keyword or in bulk.')
+        if (!confirmed || confirmed !== sid) throw new Error('SESSION_TERMINATE_CONFIRMATION_REQUIRED: confirmed_session_id must exactly repeat session_id, and only after the user explicitly confirmed terminating that specific session. No archive or stop was requested.')
+        const inv = await inventory(ctx, exec)
+        const target = inv.rows.find((s) => String(s.sessionId) === sid)
+        if (!target) throw new Error(reasonsForMissing(inv, sid, 'Call session_list for eligible project sessions. No archive or stop was requested.'))
+        const registry = ctx.workspaceRegistry
+        if (!registry || typeof registry.archiveSession !== 'function') throw new Error('SESSION_TERMINATE_UNAVAILABLE: the Host workspace registry does not expose archiveSession here. No archive or stop was confirmed; report the missing capability.')
+        try {
+          await registry.archiveSession(sid, { stopActivity: true })
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error)
+          throw new Error('SESSION_TERMINATE_FAILED: ' + detail + ' The outcome is unconfirmed; re-read the session inventory and report the exact error.')
+        }
+        let archivedNow = false
+        try { archivedNow = Array.from(registry.archivedSessionIds || []).map(String).includes(sid) } catch { /* verified below as unconfirmed */ }
+        if (!archivedNow) throw new Error('SESSION_TERMINATE_UNCONFIRMED: archiveSession returned but the Host archived-session list does not contain ' + sid + '. Do not claim the session was archived or stopped.')
+        return { status: 'archived', session_id: sid, title: titleOf(target) ?? '', stop_activity_requested: true, history_retained: true }
+      },
+    })
     const offs = []
     if (typeof ctx.on === 'function') {
       const off = ctx.on('session/event', observeSession, { global: true })
       if (typeof off === 'function') offs.push(off)
     }
-    return () => { offList(); offDispatch(); offCreate(); for (const off of offs) off() }
+    return () => { offList(); offDispatch(); offCreate(); offTerminate(); for (const off of offs) off() }
   }, 'project-session-controller: autonomous session tools and automatic child-turn reports')
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const { apply, name, inject } = await import(pathToFileURL(join(root, 'autopilot.js')).href)
 assert.equal(name, 'project-session-controller-autopilot')
-assert.deepEqual(inject, ['tools', 'sessionController', 'workspaceRegistry'])
+assert.deepEqual(inject, ['tools', 'sessionController', 'workspaceRegistry', 'agentAutomation']) // standalone required peer capability
 const project = 'C:\\work\\alpha'
 const own = ['self','a','b','c','arch','sub','blank'].map((x) => 's-' + x)
 const ws = [{ id: 'w1', path: project, sessionIds: own }]
@@ -32,6 +32,10 @@ let officialError = null
 let relayError = null
 const createdCalls = []
 let createBehavior = null
+const archiveCalls = []
+const archivedIds = ['s-arch']
+let archiveError = null
+let archiveNoRecord = false
 tools.set('session_send_message', { async execute(args, ctxExec) {
   if (ctxExec === exec) {
     if (officialError) throw new Error(officialError)
@@ -75,7 +79,15 @@ const ctx = {
       return { sessionId: sid, agentPreset: 'standard' }
     },
   },
-  workspaceRegistry: { list() { return ws }, archivedSessionIds: ['s-arch'] },
+  workspaceRegistry: {
+    list() { return ws },
+    get archivedSessionIds() { return archivedIds },
+    async archiveSession(id, options) {
+      archiveCalls.push({ id, options })
+      if (archiveError) throw new Error(archiveError)
+      if (!archiveNoRecord && !archivedIds.includes(id)) archivedIds.push(id)
+    },
+  },
   effect(fn) {
     const cleanup = fn()
     if (typeof cleanup === 'function') effectCleanup = cleanup
@@ -83,12 +95,16 @@ const ctx = {
   },
 }
 apply(ctx)
-const list = tools.get('session_list'), dispatch = tools.get('session_dispatch'), create = tools.get('session_create')
-assert.ok(list && dispatch && create)
+const list = tools.get('session_list'), dispatch = tools.get('session_dispatch'), create = tools.get('session_create'), terminate = tools.get('session_terminate')
+assert.ok(list && dispatch && create && terminate)
 assert.equal(list.host, 'independent')
 assert.equal(dispatch.host, 'independent')
 assert.equal(create.host, 'independent')
+assert.equal(terminate.host, 'independent')
 assert.equal(dispatch.parameters.message.required, true)
+assert.equal(terminate.parameters.session_id.required, true)
+assert.equal(terminate.parameters.confirmed_session_id.required, true)
+assert.deepEqual(terminate.output.schema.properties.status.enum, ['archived'])
 assert.equal(create.parameters.message.required, true)
 
 let r = await list.execute({}, exec)
@@ -337,12 +353,48 @@ await flush()
 assert.equal(relays.length, 8)
 assert.ok(relays.at(-1).args.message.includes('directive_message_ids: ' + recoveredCase.message_id + '\n'))
 
-// (8) Effect disposal removes all three tools and the global listener.
+// (8) Terminate: only one verified project session, only with the exact
+// confirmation echoed after the user's explicit approval.
+assert.equal(archiveCalls.length, 0)
+await list.execute({}, exec)
+await assert.rejects(terminate.execute({ session_id: 's-c' }, exec), /SESSION_TERMINATE_CONFIRMATION_REQUIRED/)
+await assert.rejects(terminate.execute({ session_id: 's-c', confirmed_session_id: 's-b' }, exec), /SESSION_TERMINATE_CONFIRMATION_REQUIRED/)
+await assert.rejects(terminate.execute({ confirmed_session_id: 's-c' }, exec), /SESSION_TERMINATE_TARGET_REQUIRED/)
+await assert.rejects(terminate.execute({ query: '产品', confirmed_session_id: '产品' }, exec), /SESSION_TERMINATE_TARGET_REQUIRED/)
+await assert.rejects(terminate.execute({ session_id: 's-self', confirmed_session_id: 's-self' }, exec), /SESSION_TARGET_SELF/)
+await assert.rejects(terminate.execute({ session_id: 's-sub', confirmed_session_id: 's-sub' }, exec), /SESSION_TARGET_SUBAGENT/)
+await assert.rejects(terminate.execute({ session_id: 's-other', confirmed_session_id: 's-other' }, exec), /SESSION_TARGET_OUTSIDE_PROJECT/)
+await assert.rejects(terminate.execute({ session_id: 's-arch', confirmed_session_id: 's-arch' }, exec), /SESSION_TARGET_ARCHIVED/)
+await assert.rejects(terminate.execute({ session_id: 's-missing', confirmed_session_id: 's-missing' }, exec), /SESSION_NOT_FOUND/)
+assert.equal(archiveCalls.length, 0)
+const originalArchive = ctx.workspaceRegistry.archiveSession
+ctx.workspaceRegistry.archiveSession = undefined
+await assert.rejects(terminate.execute({ session_id: 's-c', confirmed_session_id: 's-c' }, exec), /SESSION_TERMINATE_UNAVAILABLE/)
+ctx.workspaceRegistry.archiveSession = originalArchive
+archiveError = 'simulated archive failure'
+await assert.rejects(terminate.execute({ session_id: 's-c', confirmed_session_id: 's-c' }, exec), /SESSION_TERMINATE_FAILED: simulated archive failure/)
+assert.deepEqual(archiveCalls.at(-1), { id: 's-c', options: { stopActivity: true } })
+archiveError = null
+archiveNoRecord = true
+await assert.rejects(terminate.execute({ session_id: 's-c', confirmed_session_id: 's-c' }, exec), /SESSION_TERMINATE_UNCONFIRMED/)
+archiveNoRecord = false
+const archived = await terminate.execute({ session_id: 's-c', confirmed_session_id: 's-c' }, exec)
+assert.deepEqual(archived, { status: 'archived', session_id: 's-c', title: '产品发布', stop_activity_requested: true, history_retained: true })
+assert.deepEqual(archiveCalls.at(-1), { id: 's-c', options: { stopActivity: true } })
+assert.deepEqual(archivedIds, ['s-arch', 's-c'])
+await assert.rejects(terminate.execute({ session_id: 's-c', confirmed_session_id: 's-c' }, exec), /SESSION_TARGET_ARCHIVED/)
+assert.equal(archiveCalls.at(-1).id, 's-c')
+assert.equal(archiveCalls.length, 3) // simulated failure, missing archive record, successful archive
+r = await list.execute({}, exec)
+assert.deepEqual(r.sessions.map((x) => x.session_id), ['s-a', 's-b'])
+
+// (9) Effect disposal removes all four tools and the global listener.
 assert.equal(listeners.size, 1)
 effectCleanup()
 assert.equal(listeners.size, 0)
 assert.equal(tools.has('session_list'), false)
 assert.equal(tools.has('session_dispatch'), false)
 assert.equal(tools.has('session_create'), false)
-console.log('PASS autopilot: inventory, dispatch, create, and automatic child-turn relay behavior verified with fake Host; no real messages or sessions')
+assert.equal(tools.has('session_terminate'), false)
+console.log('PASS autopilot: inventory, dispatch, create, confirmed archive-stop, and automatic child-turn relay behavior verified with fake Host; no real messages or sessions')
 
