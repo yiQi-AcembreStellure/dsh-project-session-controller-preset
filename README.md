@@ -6,6 +6,16 @@ A DeepSeek Harness (DSH) agent preset that helps one authorized project run AI-m
 
 > **Released v1.7.0 (2027-01-02).** This is a persona compaction release: runtime code is unchanged from v1.6.0 and offline integrity/behavior tests pass. The v1.7.0 tarball's real-host composition was not rerun. The v1.6.0 evidence covers offline integrity/simulated-host tests plus a read-only composition check of both v1.6.0/v0.6.0 tarballs in a fresh disposable DSH Web profile on Windows with DSH 0.3.0-rc.5; that check proved installation, activation and optional-peer wiring only. A real model-backed child session waking a real Controller is still not yet verified end to end. See [Validation status](#validation-status) and the [real-host acceptance checklist](./docs/REAL-HOST-VERIFICATION.md).
 
+## Concept illustrations
+
+Original concept illustrations for the Controller's three core ideas: many sessions under one accountable hub, the six-stage governance loop, and an evidence chain from the user's intent to acceptance. They are explanatory diagrams, not UI screenshots. The same images are declared for marketplace detail views in [`screenshots.json`](./screenshots.json).
+
+![Project Session Controller overview: many sessions, one control hub](./assets/showcase/overview.png)
+
+![The six-stage governance loop: receive, inventory, assess, decide, dispatch, supervise](./assets/showcase/loop.png)
+
+![Traceability by design: from user intent and authorization to verifiable acceptance evidence](./assets/showcase/evidence.png)
+
 ## What it does
 
 | Capability | Behavior |

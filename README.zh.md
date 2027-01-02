@@ -6,6 +6,16 @@
 
 > **v1.7.0 已发布（2027-01-02）。** 本版本只压缩人设：运行时代码与 v1.6.0 相同，离线完整性与行为测试通过；未对 v1.7.0 tarball 重新执行真实 Host 组成检查。v1.6.0 的证据包括离线完整性/模拟 Host 测试，以及在 Windows、DSH 0.3.0-rc.5 上把 v1.6.0/v0.6.0 两个 tarball 装入全新一次性 DSH Web profile 后的只读组成检查；该检查只证明安装、激活与可选 peer 接线。真实模型驱动的子会话结束一轮后唤起真实 Controller 尚未端到端验证。见[验证状态](#验证状态)及[真实 Host 验收清单](./docs/REAL-HOST-VERIFICATION.md)。
 
+## 概念插图
+
+三张原创概念插图分别解释 Controller 的三项核心主张：多个会话共用一个负责任的管理中枢、从接令到督办的六阶段治理闭环，以及从用户意图到验收证据的可追溯链条。它们是功能示意图，**不是界面截图**；同一组图片通过 [`screenshots.json`](./screenshots.json) 声明给插件市场详情页。
+
+![Project Session Controller 总览：多个会话，一个指挥中枢](./assets/showcase/overview.png)
+
+![六阶段治理闭环：接令、盘点、评估、决策、派发、督办](./assets/showcase/loop.png)
+
+![可追溯的证据链：从用户意图与授权到可核验的验收证据](./assets/showcase/evidence.png)
+
 ## 功能概览
 
 | 能力 | 行为 |
